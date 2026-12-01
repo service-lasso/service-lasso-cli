@@ -53,7 +53,7 @@
   lifecycle, distribution qualification and GA remain open. The active
   boundaries are maintained in `SPEC-CLI-FOUNDATION.md` and
   `docs/capability-matrix.md`.
-- [ ] Issue #22: implement `SPEC-CLI-DURABLE-OPERATIONS` external durable
+- [ ] Issue #22 (source merged: PR #23; operator/v2 migration PR #58-#66; packaged/merged-Core qualification still open): implement `SPEC-CLI-DURABLE-OPERATIONS` external durable
   operator slice through `SERVICE_LASSO_CORE_EXPECTED_REVISION`; the current
   reviewed Core candidate is `9bef20259e5b43f6bcd2e9796da0f35396305425`.
   Record compiled external-CLI to source-built Core evidence with disposable
@@ -61,8 +61,8 @@
   release, deployment, and GA qualification.
 - [x] Evaluate the Issue #1 framework/language candidates in child Issue #20 and record the foundation decision in `docs/decisions/ADR-001-cli-framework.md`.
 - [x] Complete Issue #24 `CLI-COMPLETION`: deterministic Commander-derived PowerShell, bash and zsh completion source, safe `--` handling, concise install/CI examples and focused shell evidence. This is a bounded Issue #1 automation/documentation acceptance; no native binary, release or full workflow claim follows.
-- [ ] Issue #26: directly validate checksum-bound Node 22.23.2 SEA binaries on Windows x64, Linux x64 and macOS arm64. Each target needs a native no-Node fixture journey; Linux additionally runs the native executable against the pinned actual guarded Core lifecycle route. The portable archive remains separate.
-- [ ] Issue #30: retain the source-only publisher with actual provider GET
+- [ ] Issue #26 (source merged: PR #27; target-host acceptance on all three hosts not yet recorded, macOS checks failing): directly validate checksum-bound Node 22.23.2 SEA binaries on Windows x64, Linux x64 and macOS arm64. Each target needs a native no-Node fixture journey; Linux additionally runs the native executable against the pinned actual guarded Core lifecycle route. The portable archive remains separate.
+- [ ] Issue #30 (publisher source merged: PR #31, #33, #34; Windows/Linux provider manifest and Actions publisher PR #68, #70; candidate `cli-v0.1.0-dev.fac4318` 2026-11-28; target-host acceptance still open): retain the source-only publisher with actual provider GET
   preflight (review/admin/strict/direct-force policy), closed archive/portable
   verification, bounded streamed metadata/asset reads, authenticated private
   asset-ID verification before one publish transition, and retained-byte
@@ -335,3 +335,15 @@ SPEC-CLI-SERVICE-RELEASE maps CLI67-MANIFEST/BINDING/PROVENANCE/PROOF to root @c
 ## CLI #69 Windows/Linux Actions publisher
 
 SPEC-CLI-SCOPED-CANDIDATE CLI69-SCOPE/PROOF/POLICY/GATES: explicit schema3 scope, legacy read/recovery, exact qualified Core CI pin, built-in Actions token/live visible checks and operator SHA acknowledgement. Source implementation/proofs/review pending; root owns provider settings, dispatch/public receipt and later Core pin. No Darwin grant or GA claim.
+
+## Tracking reconciliation, 2026-12-02 (issue #1)
+
+Recorded from merged `develop` history; no acceptance box above was ticked, because target-host, packaged-Core and macOS evidence is still outstanding.
+
+- Real-Core E2E and portable archive E2E merged: PR #51/#52 (issue #51), PR #53/#54 (issue #53), PR #55/#56 (matching-host ordinary E2E), PR #57 (durable availability contract on Windows).
+- Operator/v2 migration merged (Core epic service-lasso/service-lasso#1562): PR #58 v2 client surface, #59 direct lifecycle mutations removed, #60 operator commands on v2, #61 legacy entrypoint removed, #62 v2 cancellation, #63 preview revisions bound to availability, #64 client acceptance on v2, #65 native gate route in native lane only, #66 OAuth scope denial on v2 preview.
+- Release-native provider manifest merged: PR #68 (issue #67); Windows/Linux Actions publisher and native candidate scoping merged: PR #70 (issue #69). Candidate `cli-v0.1.0-dev.fac4318`, 2026-11-28.
+- Core consumes the CLI as the pinned `@cli` service: service-lasso/service-lasso#1992 (partially delivered; standalone native archive still outstanding).
+- Draft PR #43 (issue #39 builder repair, opened 2026-10-16) is stale and conflicts with `develop`; kept open pending an owner decision.
+- Open issues re-checked on 2026-12-02: #1, #6, #8, #22, #26, #30, #35, #39 remain open. #6 has merged PR #7 (it declared `Closes #6`, but `develop` is not the default branch so GitHub did not close it); its packaged-Core qualification and native three-host requirements remain unmet.
+- Currently failing on the tip: macOS Node and native executable checks (https://github.com/service-lasso/service-lasso-cli/actions/runs/46031953278).
