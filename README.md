@@ -25,7 +25,13 @@ service-lassoctl --connection local instance status
 service-lassoctl instance status
 service-lassoctl instance inspect --json
 service-lassoctl service list
-service-lassoctl service start <service-id> --confirm
+service-lassoctl operator services --json
+service-lassoctl operator detail <service-id> --json
+service-lassoctl operator availability <service-id> --json
+service-lassoctl operator preview <service-id> <action-id> --json
+service-lassoctl operator execute <service-id> --plan-id <id> --idempotency-key <key> --confirmation-id <id> --confirmation-response "<phrase>" --expected-revision <revision> --confirm --json
+service-lassoctl operator operation <operation-id> --json
+service-lassoctl operator cancel <operation-id> --confirm --json
 service-lassoctl service template --json
 service-lassoctl service init <service-id> --directory ./lasso-example --dry-run --json
 service-lassoctl --connection remote service register --repo service-lasso/lasso-node --tag v1.0.0 --expected-commit <40-lowercase-hex> --expected-manifest-sha256 <64-lowercase-hex> --idempotency-key <opaque-key> --confirm --json
@@ -40,6 +46,16 @@ the selected `--connection` / `SERVICE_LASSO_CONNECTION` / saved default, then t
 legacy saved origin and local default. Named connections store only Core origins;
 credentials remain environment-only. Mutation commands always
 require `--confirm`; the CLI does not prompt or silently mutate Core.
+
+Lifecycle actions (`service_start`, `service_stop`, `service_restart`,
+`service_install`, `service_configure`, `update_check`, `update_download`) go
+through `operator preview` and `operator execute`; there is no
+`service start|stop|restart` command. `operator execute` takes the service id
+plus every server-issued value from the preview (`planId`,
+`confirmation.id`, `confirmation.phraseKey` as `--confirmation-response`, and
+`expectedRevision`) and `--confirm`. It returns once Core accepts the
+operation; read completion with `operator operation <operation-id>`. See
+[docs/durable-operator-workflows.md](docs/durable-operator-workflows.md).
 
 `service register` is the bounded released-service registration contract from
 Core `develop` `387726b` / merged #1464. It sends only an allowlisted
@@ -105,17 +121,21 @@ for the exact boundary.
 
 ## Candidate distribution
 
-An explicit GitHub Actions dispatch from `develop` can build a reviewable
-candidate archive. It produces `service-lassoctl-<version>.tgz`,
-`candidate.json`, and `SHA256SUMS.txt`, then runs clean-consumer smoke on
-Windows, Linux, and macOS against a local fixture. This is surrogate client
-evidence, not a packaged-Core runtime check. The record pins the source commit
-and candidate tag; never select an asset called `latest` for Core packaging.
-These artifacts do
-do not publish npm, deploy anything, or establish GA. If all three smoke jobs
-pass, the workflow creates the recorded candidate Git tag and a clearly marked
-GitHub prerelease on that exact source commit. The prerelease is durable review
-material for Core #1461, not a GA release.
+The existing protected `release.yml` dispatch selects Windows x64 and Linux x64
+native archives, the portable Node archive, and a checksum-bound canonical
+`@cli` provider manifest. Schema3 binds this scope; historical schema1/2 retain
+independent verification/recovery. macOS native qualification is deferred and
+is never reported as passed; Darwin source and grant requirements remain.
+
+The owner first verifies immutable releases, strict enforced develop protection,
+the exact six required Actions checks, and the development-candidate custom
+develop-only environment policy with its wait timer. Dispatch binds that exact
+SHA in `operator_preflight_sha`. The built-in Actions token rereads visible
+policy and successful exact-SHA checks before each mutation. Native host smoke
+and Linux actual Core acceptance precede same-byte assembly, private draft
+verification and immutable public readback. Publication is a development
+candidate, not GA, deployment or npm publication. Portable record platform
+compatibility describes the Node package; it is not native platform proof.
 
 The dispatch workflow remains at `.github/workflows/release.yml` so GitHub can
 resolve the workflow identity that was registered on the default branch. A
@@ -170,3 +190,14 @@ bash -n service-lassoctl-completion.bash
 service-lassoctl completion zsh > service-lassoctl-completion.zsh
 zsh -n service-lassoctl-completion.zsh
 ```
+
+### Core provider release manifest
+
+Root `service.json` describes the on-demand `@cli` provider. Protected candidate
+assembly stamps its exact candidate version/tag and native archive SHA-256 values
+into the released `service.json`, included in the closed asset/checksum inventory.
+Core consumes the standalone Go/SEA archive for its matching OS and architecture;
+there is no portable npm fallback or daemon lifecycle. All sibling helpers and
+original provenance remain in those native archives. Source discovery metadata
+is not an immutable release pin. Assembly requires all existing native acceptance
+gates; fixture tests do not qualify native availability or authorize publication.

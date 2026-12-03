@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { assertCoreTokenTransport, configPath, loadConfig, normalizeCoreUrl, resolveConnectionName, resolveCoreToken, resolveCoreUrl, saveConfig } from "../dist/config.js";
+import { assertCoreTokenTransport, configPath, loadConfig, normalizeCoreUrl, resolveConnectionName, resolveCoreToken, resolveCoreUrl, saveConfig, updateCoreUrl } from "../dist/config.js";
 import { asCliError } from "../dist/errors.js";
 
 test("normalizes a safe Core origin", () => {
@@ -63,4 +63,60 @@ test("selects saved named connections after flags and environment without persis
   assert.equal(resolveCoreUrl({ connection: "missing", environment: { SERVICE_LASSO_CORE_URL: "https://environment.example" }, config: saved }), "https://environment.example");
   await writeFile(path, JSON.stringify({ connections: { remote: { coreUrl: "https://core.example", token: "secret" } } }), "utf8");
   await assert.rejects(() => loadConfig(path), { code: "invalid_config" });
+});
+
+
+test("requires an own saved connection before selecting a Core origin", () => {
+  const config = { connections: {}, coreUrl: "https://fallback.example" };
+  for (const selection of [
+    { connection: "constructor", config },
+    { environment: { SERVICE_LASSO_CONNECTION: "constructor" }, config },
+    { config: { ...config, defaultConnection: "constructor" } },
+  ]) {
+    assert.throws(() => resolveCoreUrl(selection), { code: "unknown_connection" });
+  }
+  assert.equal(resolveCoreUrl({ connection: "constructor", cliValue: "https://flag.example", config }), "https://flag.example");
+  assert.equal(resolveCoreUrl({ connection: "constructor", environment: { SERVICE_LASSO_CORE_URL: "https://env.example" }, config }), "https://env.example");
+});
+
+test("rejects inherited defaults on load/save and preserves explicitly saved constructor", async () => {
+  const home = await mkdtemp(join(tmpdir(), "lasso-cli-membership-"));
+  const path = configPath(home);
+  await saveConfig({}, path);
+  for (const config of [
+    { defaultConnection: "constructor" },
+    { defaultConnection: "constructor", connections: {} },
+  ]) {
+    await writeFile(path, JSON.stringify(config), "utf8");
+    await assert.rejects(() => loadConfig(path), { code: "invalid_config" });
+    await assert.rejects(() => saveConfig(config, path), { code: "invalid_config" });
+  }
+  const config = { connections: { constructor: { coreUrl: "https://saved.example" } }, defaultConnection: "constructor" };
+  await saveConfig(config, path);
+  const saved = await loadConfig(path);
+  assert.deepEqual(saved, config);
+  assert.equal(resolveCoreUrl({ config: saved }), "https://saved.example");
+  assert.equal(resolveCoreUrl({ connection: "constructor", config: saved }), "https://saved.example");
+});
+
+
+test("updating core-url preserves named profiles, their default, and URL precedence", async () => {
+  const path = join(await mkdtemp(join(tmpdir(), "lasso-config-update-")), "config.json");
+  const profiles = { local: { coreUrl: "http://127.0.0.1:17883" }, remote: { coreUrl: "https://core.example" } };
+  await saveConfig({ coreUrl: "https://old.example", connections: profiles, defaultConnection: "remote" }, path);
+  await updateCoreUrl("https://new.example/", path);
+  const config = await loadConfig(path);
+  assert.deepEqual(config, { coreUrl: "https://new.example", connections: profiles, defaultConnection: "remote" });
+  assert.equal(resolveCoreUrl({ config }), "https://core.example");
+  assert.equal(resolveCoreUrl({ config, environment: { SERVICE_LASSO_CORE_URL: "https://env.example" } }), "https://env.example");
+  assert.equal(resolveCoreUrl({ config, cliValue: "https://flag.example" }), "https://flag.example");
+});
+
+test("updating core-url creates missing configuration and leaves existing bytes intact on invalid input", async () => {
+  const path = join(await mkdtemp(join(tmpdir(), "lasso-config-update-")), "nested", "config.json");
+  await updateCoreUrl("https://new.example/", path);
+  assert.deepEqual(await loadConfig(path), { coreUrl: "https://new.example" });
+  const before = await readFile(path);
+  await assert.rejects(() => updateCoreUrl("https://user:secret@example.com", path), (error) => error.code === "invalid_core_url");
+  assert.deepEqual(await readFile(path), before);
 });

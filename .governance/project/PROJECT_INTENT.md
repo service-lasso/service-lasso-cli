@@ -238,3 +238,41 @@ SP1/BQ/issuer/native/credential source or target execution before coherent whole
 DIFFERENT review AND exact human choice. Ordinary approved PA1/N2 source remains
 separate and unfinished. Final ENTIRE product SOURCE GO/new authentic input admission,
 native qualification/Core/operator/publication/release remain separate open gates.
+
+## CLI #45 explicit saved-connection membership
+
+Active SPEC-CLI-CONNECTION-MEMBERSHIP corrects inherited dictionary membership in src/config.ts and tests/config.test.js. Preserve URL precedence and valid explicit constructor profiles. Focused proof is limited to exact copied config/errors sources and config tests after distinct source review; no CLI39 source/execution/native/publication authority changes.
+
+
+## CLI #47 Core URL update
+
+CLI #47 preserves saved named connections/default when config set core-url updates the fallback origin. Active SPEC-CLI-CONFIG-UPDATE; isolated config proof only, both entry callsites source-reviewed; CLI39 gates unchanged.
+
+
+## CLI #49 safe response-body errors
+
+Active SPEC-CLI-RESPONSE-READ maps CLI-CONNECTION/CLI-AUTOMATION to stable secret-safe transport errors when response body reads fail, with no retry. Exact isolated Node22 tests and actual ordinary CLI read regression; native/publication gates unchanged.
+
+
+## CLI #51 isolated real-Core E2E
+
+SPEC-CLI-LOCAL-E2E maps explicit exact-Core ordinary CLI source builds/read/auth-error smoke, bounded owned fixture cleanup and machine evidence. Packaged/native authoring and full create-to-lifecycle remain separately gated; missing prerequisites BLOCKED, never skipped PASS. Shared fixture contract awaiting root coordination before runtime implementation.
+
+
+## CLI #53 portable archive E2E
+
+SPEC-CLI-PORTABLE-E2E maps build-once ordinary7source packaging, hash-bound clean Node22 consumer and genuine Core reads/cleanup, automatic Linux PR proof. Exact portable Node archive only; native39/SEA/publication/lifecycle gates unchanged.
+
+
+## CLI #55 matching-host ordinary E2E
+
+SPEC-CLI-PLATFORM-E2E maps shared verified platform-private setup before raw writes, literal Node/npm CLI and controlled private environment, actual source+portable Windows/macOS/Linux CI. Core1925 exact merged pin pending; no native/GA adoption or publication authority.
+
+
+## CLI #67 release-native provider manifest
+
+SPEC-CLI-SERVICE-RELEASE maps CLI67-MANIFEST/BINDING/PROVENANCE/PROOF to root @cli provider manifest and protected closed native assembly/verification. Fixture/no-publish tests only; native availability, publication/dispatch, promotion and deployment retain their existing gates.
+
+## CLI #69 selected Windows/Linux candidate
+
+SPEC-CLI-SCOPED-CANDIDATE prospectively selects explicit schema3 Windows/Linux native release plus portable archive and @cli manifest through existing release.yml. Built-in Actions token uses SHA-bound operator admin preflight plus repeated independent visible-policy checks. Darwin source/historical schemas remain; macOS deferred, not passed. Source merge and separately owner-dispatched public qualification remain distinct.

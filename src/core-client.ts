@@ -22,10 +22,6 @@ export class CoreClient {
     return this.request("/api/health");
   }
 
-  public async services(): Promise<unknown> {
-    return this.request("/api/services");
-  }
-
   public async inspect(): Promise<unknown> {
     const [health, instance, capabilities] = await Promise.all([
       this.health(),
@@ -35,15 +31,6 @@ export class CoreClient {
     return { health, instance, capabilities };
   }
 
-  public async lifecycle(serviceId: string, action: "start" | "stop" | "restart"): Promise<unknown> {
-    if (!serviceId) throw new CliError("invalid_service_id", "Service id is required.");
-    return this.request(`/api/services/${encodeURIComponent(serviceId)}/${action}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ confirm: true }),
-    });
-  }
-
   public async operatorStatus(): Promise<OperatorStatus> { return operatorStatusRecord(await this.request("/api/runtime/instance")); }
   public async setup(): Promise<SetupStatus> { return setupStatusRecord(await this.request("/api/setup/status")); }
   public async serviceHealth(serviceId: string): Promise<ServiceHealthStatus> { return serviceHealthRecord(await this.request(`/api/services/${this.serviceId(serviceId)}/health`)); }
@@ -51,78 +38,67 @@ export class CoreClient {
     return serviceDependenciesRecord(this.serviceId(serviceId), await this.request("/api/dependencies"));
   }
 
-  public async availability(serviceId: string): Promise<LifecycleAvailability> {
-    const result = await this.request(`/api/operator/lifecycle/services/${this.serviceId(serviceId)}/availability`);
-    if (!isAvailability(result)) throw new CliError("invalid_core_response", "Core returned an invalid durable lifecycle availability response.");
-    if (result.contractVersion !== "service-lasso-durable-lifecycle-operation.v1") {
-      throw new CliError("unsupported_core_contract", "Core advertised an unsupported durable lifecycle contract version.");
+  private async operatorV2(path: string, init?: RequestInit): Promise<unknown> {
+    const value = await this.request(`/api/operator/v2${path}`, init);
+    if (!value || typeof value !== "object" || Array.isArray(value) ||
+        (value as { contractVersion?: unknown }).contractVersion !== "service-lasso-operator.v2" ||
+        typeof (value as { requestId?: unknown }).requestId !== "string" ||
+        typeof (value as { generatedAt?: unknown }).generatedAt !== "string" ||
+        !("data" in value)) {
+      throw new CliError("invalid_core_response", "Core returned an invalid operator/v2 response.");
     }
-    // Core may add server-only availability metadata. Return only the public
-    // contract fields so the CLI never prints an unreviewed response field.
-    return {
-      contractVersion: result.contractVersion,
-      actions: result.actions.map((entry) => ({
-        action: entry.action,
-        available: entry.available,
-        ...(entry.cancellationSupported === undefined ? {} : { cancellationSupported: entry.cancellationSupported }),
-      })),
-    };
+    return (value as { data: unknown }).data;
   }
 
-  public async previewLifecycle(serviceId: string, action: LifecycleAction): Promise<LifecyclePreview> {
-    await this.assertActionAvailable(serviceId, action);
-    return previewRecord(await this.request("/api/operator/lifecycle/operations", {
+  public operatorV2Discovery(): Promise<unknown> {
+    return this.operatorV2("/discovery");
+  }
+
+  public operatorV2Services(): Promise<unknown> {
+    return this.operatorV2("/services");
+  }
+
+  public operatorV2Detail(serviceId: string): Promise<unknown> {
+    return this.operatorV2(`/services/${this.serviceId(serviceId)}`);
+  }
+
+  public operatorV2LifecycleAvailability(serviceId: string): Promise<unknown> {
+    return this.operatorV2(`/services/${this.serviceId(serviceId)}/lifecycle-availability`);
+  }
+
+  public operatorV2Preview(serviceId: string, body: unknown): Promise<unknown> {
+    return this.operatorV2(`/services/${this.serviceId(serviceId)}/preview`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ action, serviceId }),
-    }));
+      body: JSON.stringify(body),
+    });
   }
 
-  public async executeLifecycle(input: LifecycleExecute): Promise<LifecycleOperationPayload> {
-    // Preview performs availability/version gating. Do not repeat that read
-    // here: a successful start can make a same-key replay unavailable while
-    // Core must still reconcile the identical durable submission.
-    if (!input.confirmationId || !input.confirmationPhrase || !/^[A-Za-z0-9][A-Za-z0-9._-]{7,127}$/.test(input.idempotencyKey)) {
-      throw new CliError("invalid_durable_operation", "A confirmation id, confirmation phrase, and opaque 8-128 character idempotency key are required.");
-    }
-    return operationPayload(await this.request("/api/operator/lifecycle/operations", {
+  public operatorV2Execute(serviceId: string, body: unknown): Promise<unknown> {
+    return this.operatorV2(`/services/${this.serviceId(serviceId)}/execute`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        action: input.action,
-        serviceId: input.serviceId,
-        execute: true,
-        idempotencyKey: input.idempotencyKey,
-        confirmationId: input.confirmationId,
-        confirmationPhrase: input.confirmationPhrase,
-      }),
-    }));
+      body: JSON.stringify(body),
+    });
   }
 
-  public async lifecycleOperation(operationId: string): Promise<LifecycleOperationPayload> {
+  public operatorV2Operation(operationId: string): Promise<unknown> {
     if (!/^[-A-Za-z0-9_]{8,200}$/.test(operationId)) throw new CliError("invalid_operation_id", "Operation id must be an opaque operation identifier.");
-    return operationPayload(await this.request(`/api/operator/lifecycle/operations/${encodeURIComponent(operationId)}`));
+    return this.operatorV2(`/operations/${encodeURIComponent(operationId)}`);
   }
 
-  public async cancelLifecycleOperation(operationId: string, cancellationSupported: boolean): Promise<LifecycleOperationPayload> {
-    if (!cancellationSupported) {
-      return { operation: { operationId, cancellationSupported: false }, cancellation: { result: "unsupported", terminal: false } };
-    }
-    return operationPayload(await this.request(`/api/operator/lifecycle/operations/${encodeURIComponent(operationId)}/cancel`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }));
+  public operatorV2Cancel(operationId: string): Promise<unknown> {
+    if (!/^[-A-Za-z0-9_]{8,200}$/.test(operationId)) throw new CliError("invalid_operation_id", "Operation id must be an opaque operation identifier.");
+    return this.operatorV2(`/operations/${encodeURIComponent(operationId)}/cancel`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    });
   }
 
   private serviceId(serviceId: string): string {
     if (!serviceId || serviceId.includes("/")) throw new CliError("invalid_service_id", "Service id is required and cannot contain a slash.");
     return encodeURIComponent(serviceId);
-  }
-
-  private async assertActionAvailable(serviceId: string, action: LifecycleAction): Promise<void> {
-    this.assertAvailable(await this.availability(serviceId), action);
-  }
-
-  private assertAvailable(availability: LifecycleAvailability, action: LifecycleAction): void {
-    const advertised = availability.actions.find((entry) => entry.action === action);
-    if (!advertised?.available) throw new CliError("action_unavailable", "Core does not advertise this durable lifecycle action as available.");
   }
 
   public async registerReleasedService(input: ReleasedServiceRegistration): Promise<ReleasedServiceOperation> {
@@ -152,6 +128,7 @@ export class CoreClient {
 
   private async request(path: string, init?: RequestInit, acceptConflict = false, useLocalAdminToken = false): Promise<unknown> {
     let response: Response;
+    let raw: string;
     try {
       response = await this.requestFetch(new URL(path, this.options.baseUrl), {
         ...init,
@@ -165,12 +142,12 @@ export class CoreClient {
           ...init?.headers,
         },
       });
+      raw = await response.text();
     } catch (error) {
       // Fetch implementations can include request headers in their errors. Do
       // not expose their detail because it may contain the configured token.
       throw new CliError("core_unreachable", "Could not reach Service Lasso Core.", "Set SERVICE_LASSO_CORE_URL or run `service-lassoctl config set core-url <url>`.");
     }
-    const raw = await response.text();
     if (!response.ok && !(acceptConflict && response.status === 409)) {
       // Core response bodies can include operator-specific or sensitive detail.
       // Keep the CLI's public error contract to status metadata only.
@@ -186,7 +163,7 @@ export class CoreClient {
 
 export type LifecycleAction = "install" | "config" | "start" | "stop" | "restart";
 export interface LifecycleExecute { action: LifecycleAction; serviceId: string; idempotencyKey: string; confirmationId: string; confirmationPhrase: string; }
-type AvailabilityAction = LifecycleAction | "reload";
+type AvailabilityAction = LifecycleAction | "reload" | "update_check" | "update_download";
 export interface LifecycleAvailability { contractVersion: string; actions: Array<{ action: AvailabilityAction; available: boolean; cancellationSupported?: boolean }>; }
 function isAvailability(value: unknown): value is LifecycleAvailability {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
@@ -207,7 +184,7 @@ function isLifecycleAction(value: unknown): value is LifecycleAction {
 }
 
 function isAvailabilityAction(value: unknown): value is AvailabilityAction {
-  return isLifecycleAction(value) || value === "reload";
+  return isLifecycleAction(value) || value === "reload" || value === "update_check" || value === "update_download";
 }
 
 export interface LifecyclePreview {

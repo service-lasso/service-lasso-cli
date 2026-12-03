@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import assert from "node:assert/strict";
 import test from "node:test";
+import { nativeSeaHostSkip } from "./helpers/host-toolchain.mjs";
 import { nativeQualificationStdio } from "../scripts/native-qualification-stdio.mjs";
 import { nativeLifecycleDiagnostics } from "../scripts/native-lifecycle-diagnostics.mjs";
 const diagnosticEnabled = process.env.SERVICE_LASSO_NATIVE_LIFECYCLE_DIAGNOSTICS === "1";
@@ -89,7 +90,7 @@ function runNative(executable, args, environment, ownedRuns) {
   return completion;
 }
 
-test("native SEA packager records a direct host executable and smoke runs without Node on PATH", async () => {
+test("native SEA packager records a direct host executable and smoke runs without Node on PATH", { skip: nativeSeaHostSkip }, async (t) => {
   const output = await mkdtemp(join(tmpdir(), "service-lassoctl-native-"));
   const sourceSha = "0123456789abcdef0123456789abcdef01234567";
   try {
@@ -122,12 +123,24 @@ test("native SEA packager records a direct host executable and smoke runs withou
       assert.equal(record.sourceHead, sourceSha); assert.equal(record.executableSha256, provenance.executable.sha256);
       assert.equal(JSON.parse(await readFile(join(smokeReceipts, "initial.json"), "utf8")).actualClose, null);
     }
+    // Darwin native qualification is deferred until the owner-provisioned
+    // privileged helper exists. Without it the gate is denied and the block is
+    // recorded (both asserted above); no smoke runs, so no host acceptance can
+    // exist and the remaining host-acceptance assertions cannot apply.
+    if (process.platform === "darwin" && !process.env.SERVICE_LASSO_DARWIN_PRIVILEGED_HELPER) {
+      t.skip("Darwin native qualification deferred: SERVICE_LASSO_DARWIN_PRIVILEGED_HELPER is not provisioned, so the gate denial and block record were asserted and no host acceptance is produced");
+      return;
+    }
     // Actual workflow wrapper, literal interpreter and smoke script, including
-    // Windows: no shell and no npm.cmd command-string forwarding.
-    execFileSync(node, ["scripts/run-native-qualification-phase.mjs", "--receipt-directory", smokeReceipts, "--phase", "smoke", "--executable", join(output, provenance.executable.name), "--", "node", "scripts/smoke-native.mjs", "--directory", output, "--expected-source-sha", sourceSha, "--expected-version", version, "--write-host-acceptance"], { encoding: "utf8", stdio: nativeQualificationStdio(["pipe", "pipe", "pipe"]) });
-    const smokeRecord = JSON.parse(await readFile(join(smokeReceipts, "phase-smoke.json"), "utf8"));
-    assert.deepEqual(smokeRecord.rawClose, { code: 0, signal: null, spawnError: null });
-    assert.equal(smokeRecord.passed, true);
+    // Windows: no shell and no npm.cmd command-string forwarding. Darwin has no
+    // admitted privileged helper in this lane, so the native gate is denied
+    // above and cannot execute the smoke phase here.
+    if (process.platform !== "darwin") {
+      execFileSync(node, ["scripts/run-native-qualification-phase.mjs", "--receipt-directory", smokeReceipts, "--phase", "smoke", "--executable", join(output, provenance.executable.name), "--", "node", "scripts/smoke-native.mjs", "--directory", output, "--expected-source-sha", sourceSha, "--expected-version", version, "--write-host-acceptance"], { encoding: "utf8", stdio: nativeQualificationStdio(["pipe", "pipe", "pipe"]) });
+      const smokeRecord = JSON.parse(await readFile(join(smokeReceipts, "phase-smoke.json"), "utf8"));
+      assert.deepEqual(smokeRecord.rawClose, { code: 0, signal: null, spawnError: null });
+      assert.equal(smokeRecord.passed, true);
+    }
     const acceptance = JSON.parse(await readFile(join(output, "host-acceptance.json"), "utf8"));
     assert.equal(acceptance.version, version);
     assert.equal(acceptance.sourceSha, sourceSha);
@@ -172,7 +185,7 @@ test("native SEA packager records a direct host executable and smoke runs withou
   }
 });
 
-test("controlled source admission exercises the native primary to SEA to gate to writer route despite a hostile helper PATH", async () => {
+test("controlled source admission exercises the native primary to SEA to gate to writer route despite a hostile helper PATH", { skip: process.platform === "darwin" || !process.env.SERVICE_LASSO_CONTROLLED_NATIVE_EXE }, async () => {
   const root = await mkdtemp(join(tmpdir(), "service-lassoctl-primary-route-"));
   const ownedRuns = []; let fixtureComplete = false;
   // Qualification can pass the already-built executable here.  In that mode
@@ -232,7 +245,7 @@ test("controlled source admission exercises the native primary to SEA to gate to
   }
 });
 
-test("actual route wrapper records successful selected-test closure separately and rejects a selected assertion failure", async () => {
+test("actual route wrapper records successful selected-test closure separately and rejects a selected assertion failure", { skip: process.platform === "darwin" }, async () => {
   const root = await mkdtemp(join(tmpdir(), "service-lassoctl-route-wrapper-"));
   const sourceSha = "0123456789abcdef0123456789abcdef01234567", version = "0.1.0-dev.0123456", output = join(root, "native");
   try {
@@ -269,7 +282,7 @@ test("actual route wrapper records successful selected-test closure separately a
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-test("packaged confined helper keeps a held parent through a replacement and retains concurrent unowned failure content", async (t) => {
+test("packaged confined helper keeps a held parent through a replacement and retains concurrent unowned failure content", { skip: nativeSeaHostSkip }, async (t) => {
   const root = await mkdtemp(join(tmpdir(), "service-lassoctl-confined-"));
   const output = join(root, "native");
   const sourceSha = "0123456789abcdef0123456789abcdef01234567";
