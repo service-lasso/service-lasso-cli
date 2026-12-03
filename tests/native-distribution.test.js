@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import assert from "node:assert/strict";
 import test from "node:test";
+import { nativeSeaHostSkip } from "./helpers/host-toolchain.mjs";
 import { nativeQualificationStdio } from "../scripts/native-qualification-stdio.mjs";
 import { nativeLifecycleDiagnostics } from "../scripts/native-lifecycle-diagnostics.mjs";
 const diagnosticEnabled = process.env.SERVICE_LASSO_NATIVE_LIFECYCLE_DIAGNOSTICS === "1";
@@ -89,7 +90,7 @@ function runNative(executable, args, environment, ownedRuns) {
   return completion;
 }
 
-test("native SEA packager records a direct host executable and smoke runs without Node on PATH", async () => {
+test("native SEA packager records a direct host executable and smoke runs without Node on PATH", { skip: nativeSeaHostSkip }, async () => {
   const output = await mkdtemp(join(tmpdir(), "service-lassoctl-native-"));
   const sourceSha = "0123456789abcdef0123456789abcdef01234567";
   try {
@@ -273,7 +274,7 @@ test("actual route wrapper records successful selected-test closure separately a
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-test("packaged confined helper keeps a held parent through a replacement and retains concurrent unowned failure content", async (t) => {
+test("packaged confined helper keeps a held parent through a replacement and retains concurrent unowned failure content", { skip: nativeSeaHostSkip }, async (t) => {
   const root = await mkdtemp(join(tmpdir(), "service-lassoctl-confined-"));
   const output = join(root, "native");
   const sourceSha = "0123456789abcdef0123456789abcdef01234567";
