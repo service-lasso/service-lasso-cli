@@ -90,7 +90,7 @@ function runNative(executable, args, environment, ownedRuns) {
   return completion;
 }
 
-test("native SEA packager records a direct host executable and smoke runs without Node on PATH", { skip: nativeSeaHostSkip }, async () => {
+test("native SEA packager records a direct host executable and smoke runs without Node on PATH", { skip: nativeSeaHostSkip }, async (t) => {
   const output = await mkdtemp(join(tmpdir(), "service-lassoctl-native-"));
   const sourceSha = "0123456789abcdef0123456789abcdef01234567";
   try {
@@ -122,6 +122,14 @@ test("native SEA packager records a direct host executable and smoke runs withou
       assert.equal(record.status, "blocked"); assert.equal(record.productStarted, false);
       assert.equal(record.sourceHead, sourceSha); assert.equal(record.executableSha256, provenance.executable.sha256);
       assert.equal(JSON.parse(await readFile(join(smokeReceipts, "initial.json"), "utf8")).actualClose, null);
+    }
+    // Darwin native qualification is deferred until the owner-provisioned
+    // privileged helper exists. Without it the gate is denied and the block is
+    // recorded (both asserted above); no smoke runs, so no host acceptance can
+    // exist and the remaining host-acceptance assertions cannot apply.
+    if (process.platform === "darwin" && !process.env.SERVICE_LASSO_DARWIN_PRIVILEGED_HELPER) {
+      t.skip("Darwin native qualification deferred: SERVICE_LASSO_DARWIN_PRIVILEGED_HELPER is not provisioned, so the gate denial and block record were asserted and no host acceptance is produced");
+      return;
     }
     // Actual workflow wrapper, literal interpreter and smoke script, including
     // Windows: no shell and no npm.cmd command-string forwarding. Darwin has no
