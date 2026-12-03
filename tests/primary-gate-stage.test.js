@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { goToolchainSkip } from "./helpers/host-toolchain.mjs";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { stagePrimaryGate } from "../scripts/stage-primary-gate.mjs";
 
-test("actual package-native Darwin stage includes exact owner client and builds the staged primary", async () => {
+test("actual package-native Darwin stage includes exact owner client and builds the staged primary", { skip: goToolchainSkip }, async () => {
   const root = await mkdtemp(join(tmpdir(), "service-lasso-primary-stage-"));
   try {
     const source = resolve("native/primary-gate"), build = join(root, ".primary-gate-build");
