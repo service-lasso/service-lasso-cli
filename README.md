@@ -25,7 +25,13 @@ service-lassoctl --connection local instance status
 service-lassoctl instance status
 service-lassoctl instance inspect --json
 service-lassoctl service list
-service-lassoctl service start <service-id> --confirm
+service-lassoctl operator services --json
+service-lassoctl operator detail <service-id> --json
+service-lassoctl operator availability <service-id> --json
+service-lassoctl operator preview <service-id> <action-id> --json
+service-lassoctl operator execute <service-id> --plan-id <id> --idempotency-key <key> --confirmation-id <id> --confirmation-response "<phrase>" --expected-revision <revision> --confirm --json
+service-lassoctl operator operation <operation-id> --json
+service-lassoctl operator cancel <operation-id> --confirm --json
 service-lassoctl service template --json
 service-lassoctl service init <service-id> --directory ./lasso-example --dry-run --json
 service-lassoctl --connection remote service register --repo service-lasso/lasso-node --tag v1.0.0 --expected-commit <40-lowercase-hex> --expected-manifest-sha256 <64-lowercase-hex> --idempotency-key <opaque-key> --confirm --json
@@ -40,6 +46,16 @@ the selected `--connection` / `SERVICE_LASSO_CONNECTION` / saved default, then t
 legacy saved origin and local default. Named connections store only Core origins;
 credentials remain environment-only. Mutation commands always
 require `--confirm`; the CLI does not prompt or silently mutate Core.
+
+Lifecycle actions (`service_start`, `service_stop`, `service_restart`,
+`service_install`, `service_configure`, `update_check`, `update_download`) go
+through `operator preview` and `operator execute`; there is no
+`service start|stop|restart` command. `operator execute` takes the service id
+plus every server-issued value from the preview (`planId`,
+`confirmation.id`, `confirmation.phraseKey` as `--confirmation-response`, and
+`expectedRevision`) and `--confirm`. It returns once Core accepts the
+operation; read completion with `operator operation <operation-id>`. See
+[docs/durable-operator-workflows.md](docs/durable-operator-workflows.md).
 
 `service register` is the bounded released-service registration contract from
 Core `develop` `387726b` / merged #1464. It sends only an allowlisted

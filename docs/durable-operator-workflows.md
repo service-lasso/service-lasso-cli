@@ -6,20 +6,28 @@ store lifecycle state. Set `SERVICE_LASSO_CORE_URL` and, when required by Core,
 
 With `--json`, result records are JSON on stdout. Diagnostics and errors are
 stable text on stderr in the form `Error [code]: message`. Exit `0` means
-the requested read or terminal operation succeeded; `2` accepted, `3` failed,
-`4` cancelled, `5` timeout, `6` uncertain, and `1` invalid input or API error.
-An accepted operation has not succeeded yet.
+Core answered the request (for `execute`, that the operation was accepted or
+replayed); exit `1` means invalid input, a refused mutation, or an API error.
+An accepted operation has not succeeded yet: its JSON `operation.status` is
+`queued` or `running` until a later `operator operation` read shows a
+terminal status. The CLI has no wait flag; poll `operator operation`.
 
 ```powershell
 service-lassoctl operator availability demo --json
-service-lassoctl operator preview start demo --json
-service-lassoctl operator execute start demo --confirm --confirmation-id <id> --confirmation-phrase <phrase> --idempotency-key deploy-demo-0001 --wait-ms 30000 --json
-service-lassoctl operator operation get <operation-id> --json
+service-lassoctl operator preview demo service_start --json
+# copy planId, confirmation.id, confirmation.phraseKey and expectedRevision from the preview
+service-lassoctl operator execute demo --plan-id <planId> --idempotency-key deploy-demo-0001 --confirmation-id <confirmation.id> --confirmation-response "<confirmation.phraseKey>" --expected-revision <expectedRevision> --confirm --json
+service-lassoctl operator operation <operation-id> --json
+service-lassoctl operator cancel <operation-id> --confirm --json
 ```
 
-Preview calls Core without `execute` and returns the server-issued confirmation.
-Execution needs both values from that preview, an explicit idempotency key, and
-`--confirm`. `--confirm` is not a permission or server-confirmation bypass.
+`operator preview` takes the service id then the action id (`service_start`,
+`service_stop`, `service_restart`, `service_install`, `service_configure`,
+`update_check`, `update_download`). It calls Core without executing and
+returns the server-issued plan and confirmation. `operator execute` takes the
+service id only. It needs every server-issued value from that preview
+(`--plan-id`, `--confirmation-id`, `--confirmation-response`,
+`--expected-revision`), an explicit `--idempotency-key`, and `--confirm`. `--confirm` is not a permission or server-confirmation bypass.
 On disconnect the CLI reports `uncertain`; do not submit a new mutation. Read
 the returned operation ID, or repeat the identical request with the same server
 idempotency key only when the server contract makes replay safe.
