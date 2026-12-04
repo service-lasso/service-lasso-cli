@@ -136,7 +136,8 @@ or newer, for example:
 
 
 ```sh
-npm install --global ./service-lassoctl-<version>.tgz
+mkdir service-lasso-cli && tar xzf service-lasso-cli-node22.tar.gz -C service-lasso-cli
+npm install --global --install-links ./service-lasso-cli
 service-lassoctl --version
 ```
 
