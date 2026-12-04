@@ -119,31 +119,21 @@ removal, or standalone distribution binaries. The candidate package archive
 requires Node 22 or newer; see the [capability matrix](docs/capability-matrix.md)
 for the exact boundary.
 
-## Candidate distribution
+## Releases
 
-The existing protected `release.yml` dispatch selects Windows x64 and Linux x64
-native archives, the portable Node archive, and a checksum-bound canonical
-`@cli` provider manifest. Schema3 binds this scope; historical schema1/2 retain
-independent verification/recovery. macOS native qualification is deferred and
-is never reported as passed; Darwin source and grant requirements remain.
+Every push to `main` runs `.github/workflows/release-main.yml` (Release CLI). It
+tests on Linux, Windows and macOS, builds a plain Node single-executable (SEA)
+`service-lassoctl` on each native runner (Windows x64, Linux x64/arm64, macOS
+arm64/x64), smoke-tests each executable with Node removed from `PATH`, adds the
+portable Node 22 archive, writes `SHA256SUMS.txt`, and publishes a GitHub
+release marked Latest. `.github/workflows/release.yml`, dispatched manually on
+`develop`, publishes the same assets as a `cli-v<version>-candidate-<sha>`
+prerelease.
 
-The owner first verifies immutable releases, strict enforced develop protection,
-the exact six required Actions checks, and the development-candidate custom
-develop-only environment policy with its wait timer. Dispatch binds that exact
-SHA in `operator_preflight_sha`. The built-in Actions token rereads visible
-policy and successful exact-SHA checks before each mutation. Native host smoke
-and Linux actual Core acceptance precede same-byte assembly, private draft
-verification and immutable public readback. Publication is a development
-candidate, not GA, deployment or npm publication. Portable record platform
-compatibility describes the Node package; it is not native platform proof.
+Native archives contain the `service-lassoctl` executable and its
+`provenance.json`; no Node install is needed. The portable package needs Node 22
+or newer, for example:
 
-The dispatch workflow remains at `.github/workflows/release.yml` so GitHub can
-resolve the workflow identity that was registered on the default branch. A
-`workflow candidate.yml not found` response occurs before a candidate job
-starts; it creates no tag, prerelease, or asset.
-
-Extracting the archive alone is insufficient because this is a Node package.
-Install it with Node 22 or newer, for example:
 
 ```sh
 npm install --global ./service-lassoctl-<version>.tgz

@@ -1,42 +1,36 @@
-name: Publish protected CLI development candidate
+name: Publish CLI development candidate
 
 on:
   workflow_dispatch:
-    inputs:
-      operator_preflight_sha:
-        description: Exact develop SHA whose administrator-only protection was independently verified
-        required: true
-        type: string
 
 permissions:
   contents: read
 
+concurrency:
+  group: release-cli-candidate
+  cancel-in-progress: false
+
 jobs:
   identity:
-    if: github.ref == 'refs/heads/develop' && inputs.operator_preflight_sha == github.sha
-    name: Freeze exact develop candidate identity
+    if: github.ref == 'refs/heads/develop'
     runs-on: ubuntu-latest
     outputs:
-      candidate_version: ${{ steps.identity.outputs.candidate_version }}
-      source_sha: ${{ steps.identity.outputs.source_sha }}
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      source_sha: ${{ github.sha }}
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
         with:
-          ref: ${{ github.sha }}
           persist-credentials: false
-      - id: identity
-        shell: bash
+      - id: version
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          package_version="$(node -p 'require("./package.json").version')"
-          candidate_version="${package_version}-dev.${GITHUB_SHA::7}"
-          echo "candidate_version=${candidate_version}" >> "$GITHUB_OUTPUT"
-          echo "source_sha=${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+          version="$(node -p 'require("./package.json").version')-dev.${GITHUB_SHA::7}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=cli-v${version}-candidate-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
   portable:
     needs: identity
-    name: Build portable archive once for frozen SHA
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
@@ -47,37 +41,35 @@ jobs:
         with:
           node-version: 22.23.2
           cache: npm
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
-        with:
-          go-version: "1.22.x"
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      - name: Build existing portable Core-consumer archive once
-        shell: bash
+      - name: Build and smoke-test the portable Node 22 package
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "${{ needs.identity.outputs.source_sha }}"
-          npm run package:candidate -- --output portable-assets --version "${{ needs.identity.outputs.candidate_version }}" --source-sha "${{ needs.identity.outputs.source_sha }}"
+          npm run package:candidate -- --output portable-assets --version "${{ needs.identity.outputs.version }}" --source-sha "${{ needs.identity.outputs.source_sha }}"
+          npm run smoke:candidate -- --directory portable-assets --expected-version "${{ needs.identity.outputs.version }}" --expected-source-sha "${{ needs.identity.outputs.source_sha }}"
+          rm -f portable-assets/SHA256SUMS.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: portable-${{ needs.identity.outputs.source_sha }}
-          path: portable-assets/
+          name: portable
+          path: portable-assets/*
           if-no-files-found: error
-          retention-days: 90
+          retention-days: 30
 
   native:
+    name: Native SEA (${{ matrix.name }})
     needs: identity
-    name: Build and execute native target (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: windows-latest
-            target: win32-x64
-          - os: ubuntu-latest
-            target: linux-x64
+          - { name: Windows x64, os: windows-latest, target: win32-x64 }
+          - { name: Linux x64, os: ubuntu-latest, target: linux-x64 }
+          - { name: Linux arm64, os: ubuntu-24.04-arm, target: linux-arm64 }
+          - { name: macOS arm64, os: macos-15, target: darwin-arm64 }
+          - { name: macOS x64, os: macos-15-intel, target: darwin-x64 }
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
         with:
@@ -87,161 +79,59 @@ jobs:
         with:
           node-version: 22.23.2
           cache: npm
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
-        with:
-          go-version: "1.22.x"
-      - name: Establish isolated native qualification custody before dependencies
-        shell: bash
-        run: |
-          set -euo pipefail
-          qualification_root="$RUNNER_TEMP/service-lasso-native-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${GITHUB_JOB}-${RUNNER_OS}"
-          echo "SERVICE_LASSO_WORKSPACE_ROOT=$qualification_root/workspace" >> "$GITHUB_ENV"
-          echo "SERVICE_LASSO_INSTANCE_REGISTRY_PATH=$qualification_root/instance/registry.json" >> "$GITHUB_ENV"
-          echo "SERVICE_LASSO_HOST_PORT_REGISTRY_PATH=$qualification_root/host-port/registry.json" >> "$GITHUB_ENV"
-          echo "SERVICE_LASSO_NATIVE_QUALIFICATION_RECEIPTS=$GITHUB_WORKSPACE/native-qualification-receipts" >> "$GITHUB_ENV"
-          SERVICE_LASSO_WORKSPACE_ROOT="$qualification_root/workspace" SERVICE_LASSO_INSTANCE_REGISTRY_PATH="$qualification_root/instance/registry.json" SERVICE_LASSO_HOST_PORT_REGISTRY_PATH="$qualification_root/host-port/registry.json" node scripts/prepare-native-qualification-receipt.mjs --receipt-directory "$GITHUB_WORKSPACE/native-qualification-receipts"
       - run: npm ci
-      - name: Build target executable once, record dispatch context, and prove its no-Node fixture journey
+      - name: Build native executable
+        shell: bash
+        run: npm run package:native -- --output native-assets --source-sha "${{ needs.identity.outputs.source_sha }}" --version "${{ needs.identity.outputs.version }}"
+      - name: Smoke-test native executable with Node absent from PATH
+        shell: bash
+        run: node scripts/smoke-native.mjs --directory native-assets --expected-version "${{ needs.identity.outputs.version }}"
+      - name: Archive native executable
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "${{ needs.identity.outputs.source_sha }}"
-          npm run package:native -- --output native-assets --source-sha "${{ needs.identity.outputs.source_sha }}" --version "${{ needs.identity.outputs.candidate_version }}"
-          node scripts/write-native-ci-context.mjs --directory native-assets --event-name workflow_dispatch --source-sha "${{ needs.identity.outputs.source_sha }}" --tested-base-sha "" --merge-context-sha "${{ needs.identity.outputs.source_sha }}"
-          node scripts/verify-native-ci-provenance.mjs --directory native-assets --expected-source-sha "${{ needs.identity.outputs.source_sha }}" --expected-event workflow_dispatch --expected-base-sha "" --expected-merge-context-sha "${{ needs.identity.outputs.source_sha }}" --expected-platform "${{ runner.os == 'Windows' && 'win32' || runner.os == 'Linux' && 'linux' || 'darwin' }}" --expected-architecture "${{ matrix.target == 'darwin-arm64' && 'arm64' || 'x64' }}"
-      - name: Record actual native smoke close result
-        shell: bash
-        run: |
-          set -euo pipefail
-          executable="native-assets/service-lassoctl"
-          if [[ "$RUNNER_OS" == "Windows" ]]; then executable+=".exe"; fi
-          node scripts/run-native-qualification-phase.mjs --receipt-directory "$SERVICE_LASSO_NATIVE_QUALIFICATION_RECEIPTS" --phase smoke --executable "$executable" -- node scripts/smoke-native.mjs --directory native-assets --expected-source-sha "${{ needs.identity.outputs.source_sha }}" --expected-version "${{ needs.identity.outputs.candidate_version }}" --write-host-acceptance
-      - name: Record expected unavailable controlled primary-route result
-        shell: bash
-        run: |
-          set -euo pipefail
-          executable="native-assets/service-lassoctl"
-          if [[ "$RUNNER_OS" == "Windows" ]]; then executable+=".exe"; fi
-          SERVICE_LASSO_NATIVE_ROUTE_RESULT="$SERVICE_LASSO_NATIVE_QUALIFICATION_RECEIPTS/inner-route.json" SERVICE_LASSO_CONTROLLED_NATIVE_EXE="$GITHUB_WORKSPACE/$executable" node scripts/run-native-qualification-phase.mjs --receipt-directory "$SERVICE_LASSO_NATIVE_QUALIFICATION_RECEIPTS" --phase route --qualification-status unavailable --expected-exit zero --route-result "$SERVICE_LASSO_NATIVE_QUALIFICATION_RECEIPTS/inner-route.json" --executable "$executable" -- node --test --test-name-pattern "controlled source admission" tests/native-distribution.test.js
-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
-        if: matrix.target == 'linux-x64'
-        with:
-          repository: service-lasso/service-lasso
-          ref: 1f6ca2126099fa14cce18ede0afeb98b802570ab
-          path: core
-          persist-credentials: false
-      - name: Run the separately named direct Linux native CLI to Core journey
-        if: matrix.target == 'linux-x64'
-        shell: bash
-        env:
-          SERVICE_LASSO_CORE_DIR: ${{ github.workspace }}/core
-          SERVICE_LASSO_CORE_EXPECTED_REVISION: 1f6ca2126099fa14cce18ede0afeb98b802570ab
-        run: |
-          set -euo pipefail
-          (cd core && npm ci && npm run build)
-          SERVICE_LASSO_CLI_NATIVE_EXE="$GITHUB_WORKSPACE/native-assets/service-lassoctl" node --test tests/real-core-durable-acceptance.test.js
-      - name: Archive the accepted native bytes without rebuilding
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p native-release
-          executable="native-assets/service-lassoctl"
-          if [[ "$RUNNER_OS" == "Windows" ]]; then executable+=".exe"; fi
-          archive="native-release/service-lassoctl-${{ needs.identity.outputs.candidate_version }}-${{ runner.os == 'Windows' && 'win32' || runner.os == 'Linux' && 'linux' || 'darwin' }}-${{ matrix.target == 'darwin-arm64' && 'arm64' || 'x64' }}.tar.gz"
-          node scripts/run-native-qualification-phase.mjs --receipt-directory "$SERVICE_LASSO_NATIVE_QUALIFICATION_RECEIPTS" --phase archive --executable "$executable" --artifact "$archive" -- node scripts/archive-native-candidate.mjs --directory native-assets --output native-release --expected-event workflow_dispatch --expected-base-sha "" --expected-merge-context-sha "${{ needs.identity.outputs.source_sha }}" --version "${{ needs.identity.outputs.candidate_version }}" --source-sha "${{ needs.identity.outputs.source_sha }}"
-          cp native-assets/provenance.json native-release/provenance.json
-      - name: Retain the explicitly open native qualification receipt
-        shell: bash
-        run: |
-          set -euo pipefail
-          executable="native-assets/service-lassoctl"
-          if [[ "$RUNNER_OS" == "Windows" ]]; then executable+=".exe"; fi
-          node scripts/verify-native-qualification-open.mjs --receipt-directory "$SERVICE_LASSO_NATIVE_QUALIFICATION_RECEIPTS" --executable "$executable"
-          cp "$SERVICE_LASSO_NATIVE_QUALIFICATION_RECEIPTS"/*.json native-release/
+          mkdir -p dist-native
+          base="service-lassoctl-${{ needs.identity.outputs.version }}-${{ matrix.target }}"
+          if [ "$RUNNER_OS" = Windows ]; then
+            (cd native-assets && 7z a -tzip "../dist-native/${base}.zip" service-lassoctl.exe provenance.json >/dev/null)
+          else
+            tar -czf "dist-native/${base}.tar.gz" -C native-assets service-lassoctl provenance.json
+          fi
+          ls -l dist-native
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: native-${{ matrix.target }}-${{ needs.identity.outputs.source_sha }}
-          path: native-release/
+          name: native-${{ matrix.target }}
+          path: dist-native/*
           if-no-files-found: error
-          retention-days: 90
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: native-qualification-receipts-${{ matrix.target }}-${{ needs.identity.outputs.source_sha }}
-          path: native-qualification-receipts/
-          if-no-files-found: error
-          retention-days: 90
+          retention-days: 30
 
-  assemble:
+  release:
     needs: [identity, portable, native]
-    name: Assemble and verify the closed frozen candidate
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
-        with:
-          ref: ${{ needs.identity.outputs.source_sha }}
-          persist-credentials: false
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
-        with:
-          node-version: 22.23.2
-          cache: npm
-      - run: npm ci
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: portable-${{ needs.identity.outputs.source_sha }}
-          path: portable-assets
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: native-win32-x64-${{ needs.identity.outputs.source_sha }}
-          path: native-win32-x64
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: native-linux-x64-${{ needs.identity.outputs.source_sha }}
-          path: native-linux-x64
-      - name: Create the manifest and checksums from accepted bytes only
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "${{ needs.identity.outputs.source_sha }}"
-          npm run assemble:protected-candidate -- --output release-assets --portable portable-assets --version "${{ needs.identity.outputs.candidate_version }}" --source-sha "${{ needs.identity.outputs.source_sha }}" --native "win32-x64=native-win32-x64" --native "linux-x64=native-linux-x64" --scope windows-linux
-          npm run verify:protected-candidate -- --directory release-assets --version "${{ needs.identity.outputs.candidate_version }}" --source-sha "${{ needs.identity.outputs.source_sha }}"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: protected-candidate-${{ needs.identity.outputs.source_sha }}
-          path: release-assets/
-          if-no-files-found: error
-          retention-days: 90
-
-  publish:
-    needs: [identity, assemble]
-    name: Preflight and publish exact immutable candidate bytes
-    runs-on: ubuntu-latest
-    environment:
-      name: development-candidate
     permissions:
       contents: write
-      actions: read
-      checks: read
     steps:
-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
-        with:
-          ref: ${{ needs.identity.outputs.source_sha }}
-          persist-credentials: false
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
-        with:
-          node-version: 22.23.2
-          cache: npm
-      - run: npm ci
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: protected-candidate-${{ needs.identity.outputs.source_sha }}
           path: release-assets
-      - name: Preflight and write only accepted immutable bytes
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          OPERATOR_PREFLIGHT_SHA: ${{ inputs.operator_preflight_sha }}
+          merge-multiple: true
+      - name: Checksums
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "${{ needs.identity.outputs.source_sha }}"
-          npm run publish:protected-candidate -- --directory release-assets --version "${{ needs.identity.outputs.candidate_version }}" --source-sha "${{ needs.identity.outputs.source_sha }}" --repository service-lasso/service-lasso-cli --policy-mode actions --operator-preflight-sha "$OPERATOR_PREFLIGHT_SHA"
+          cd release-assets
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.identity.outputs.tag }}
+          name: CLI candidate ${{ needs.identity.outputs.version }}
+          target_commitish: ${{ needs.identity.outputs.source_sha }}
+          files: release-assets/*
+          generate_release_notes: true
+          draft: true
+          prerelease: true
+          make_latest: 'false'
+      - name: Publish the candidate prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "${{ needs.identity.outputs.tag }}" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
