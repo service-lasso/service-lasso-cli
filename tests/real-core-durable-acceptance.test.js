@@ -110,6 +110,24 @@ test("compiled external CLI exercises merged actual Core durable lifecycle contr
     });
     const environment = { HOME: cliHome, USERPROFILE: cliHome, SERVICE_LASSO_CORE_URL: server.url, SERVICE_LASSO_CORE_TOKEN: token };
 
+    const json = async (args) => {
+      const result = await run(args, environment);
+      assert.equal(result.code, 0, `${args.join(" ")}: ${result.stderr}`);
+      assert.equal(result.stdout.includes(token), false);
+      return JSON.parse(result.stdout);
+    };
+    const discovery = await json(["operator", "discovery", "--json"]);
+    assert.equal(typeof discovery, "object");
+    assert.ok(JSON.stringify(discovery).length > 2, "operator discovery returned an empty document");
+    const services = await json(["operator", "services", "--json"]);
+    assert.ok(JSON.stringify(services).includes("durable-cli-service"), "operator services omitted the fixture service");
+    assert.ok(JSON.stringify(services).includes("durable-unrelated-service"), "operator services omitted the unrelated service");
+    const detail = await json(["operator", "detail", "durable-cli-service", "--json"]);
+    assert.ok(JSON.stringify(detail).includes("durable-cli-service"), "operator detail did not describe the fixture service");
+    const availability = await json(["operator", "availability", "durable-cli-service", "--json"]);
+    assert.equal(typeof availability.definitionRevision, "string");
+    assert.ok(JSON.stringify(availability).includes("service_start"), "lifecycle availability did not list service_start");
+
     const preview = await run(["operator", "preview", "durable-cli-service", "service_start", "--json"], environment);
     assert.equal(preview.code, 0, preview.stderr);
     const plan = JSON.parse(preview.stdout);
@@ -183,6 +201,29 @@ test("compiled external CLI exercises merged actual Core durable lifecycle contr
     const cancellation = await run(["operator", "cancel", operationId, "--confirm", "--json"], environment);
     assert.equal(cancellation.code, 0, cancellation.stderr);
     assert.ok(["requested", "unsupported", "too_late"].includes(JSON.parse(cancellation.stdout).status));
+
+    const settle = async (id) => {
+      let record;
+      for (let attempt = 0; attempt < 100; attempt += 1) {
+        record = await json(["operator", "operation", id, "--json"]);
+        if (!["queued", "running", "cancelling"].includes(record.operation.status)) return record;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      return record;
+    };
+    const stopPlan = await json(["operator", "preview", "durable-cli-service", "service_stop", "--json"]);
+    assert.equal(stopPlan.actionId, "service_stop");
+    const stopped = await json([
+      "operator", "execute", "durable-cli-service",
+      "--plan-id", stopPlan.planId,
+      "--idempotency-key", "cli-durable-stop-key-0001",
+      "--confirmation-id", stopPlan.confirmation.id,
+      "--confirmation-response", stopPlan.confirmation.phraseKey,
+      "--expected-revision", stopPlan.expectedRevision,
+      "--confirm", "--json",
+    ]);
+    const stopReadback = await settle(stopped.operation.operationId);
+    assert.equal(stopReadback.operation.status, "succeeded");
     assert.equal(await readFile(path.join(servicesRoot, "durable-unrelated-service", "service.json"), "utf8"), unrelatedManifest);
   } finally {
     await server?.stop().catch(() => undefined);

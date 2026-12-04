@@ -1,10 +1,42 @@
 {
   "id": "@cli",
   "name": "Service Lasso CLI",
-  "description": "On-demand standalone Service Lasso command provider.",
+  "description": "On-demand standalone Service Lasso command provider (service-lassoctl).",
   "role": "provider",
   "enabled": true,
-  "version": "0.1.0",
+  "autostart": false,
+  "version": "0.0.0",
+  "icon": [
+    {
+      "provider": "lucide",
+      "name": "terminal"
+    }
+  ],
+  "meta": {
+    "developers": [
+      {
+        "name": "Service Lasso contributors"
+      }
+    ],
+    "license": "Apache-2.0",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/service-lasso/service-lasso-cli.git"
+    },
+    "websiteUrl": "https://github.com/service-lasso/service-lasso-cli",
+    "documentationUrl": "https://github.com/service-lasso/service-lasso-cli/blob/main/README.md",
+    "issuesUrl": "https://github.com/service-lasso/service-lasso-cli/issues",
+    "links": {
+      "repository": "https://github.com/service-lasso/service-lasso-cli",
+      "issues": "https://github.com/service-lasso/service-lasso-cli/issues",
+      "documentation": "https://github.com/service-lasso/service-lasso-cli/blob/main/README.md"
+    },
+    "tags": [
+      "service-lasso",
+      "cli",
+      "provider"
+    ]
+  },
   "artifact": {
     "kind": "archive",
     "source": {
@@ -14,8 +46,8 @@
     },
     "platforms": {
       "win32-x64": {
-        "assetName": "service-lassoctl-{version}-win32-x64.tar.gz",
-        "archiveType": "tar.gz",
+        "assetName": "service-lassoctl-{version}-win32-x64.zip",
+        "archiveType": "zip",
         "command": "./service-lassoctl.exe",
         "args": []
       },
@@ -25,8 +57,20 @@
         "command": "./service-lassoctl",
         "args": []
       },
+      "linux-arm64": {
+        "assetName": "service-lassoctl-{version}-linux-arm64.tar.gz",
+        "archiveType": "tar.gz",
+        "command": "./service-lassoctl",
+        "args": []
+      },
       "darwin-arm64": {
         "assetName": "service-lassoctl-{version}-darwin-arm64.tar.gz",
+        "archiveType": "tar.gz",
+        "command": "./service-lassoctl",
+        "args": []
+      },
+      "darwin-x64": {
+        "assetName": "service-lassoctl-{version}-darwin-x64.tar.gz",
         "archiveType": "tar.gz",
         "command": "./service-lassoctl",
         "args": []
