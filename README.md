@@ -111,12 +111,13 @@ contract](docs/core-compatibility.md).
 
 ## Foundation scope and machine contract
 
-This first slice implements deterministic local configuration, non-destructive
-authoring scaffolds, read-only Core status/service discovery, and explicitly
-confirmed lifecycle requests. It deliberately does not claim authenticated
-remote registration, artifact transfer, durable operation polling, service
-removal, or standalone distribution binaries. The candidate package archive
-requires Node 22 or newer; see the [capability matrix](docs/capability-matrix.md)
+The CLI implements deterministic local configuration, non-destructive
+authoring scaffolds, Core status and discovery, and the operator/v2 lifecycle
+workflow (preview, confirmed execute, durable readback, cancel) against a real
+Core. It does not yet expose operator/v2 logs, forms, graph or inbox reads,
+service removal, a bounded `--wait`, or shared connection profiles with the TUI
+(see issues #92-#95). The portable Node 22 package and native SEA executables
+for each platform are both published; see the [capability matrix](docs/capability-matrix.md)
 for the exact boundary.
 
 ## Releases
