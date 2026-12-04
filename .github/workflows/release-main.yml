@@ -6,46 +6,141 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-cli-main
   cancel-in-progress: false
 
 jobs:
-  release:
+  identity:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      source_sha: ${{ github.sha }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v4
+      - id: version
+        run: echo "version=$(date -u +%Y.%-m.%-d)-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+  test:
+    needs: identity
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version: 22.23.2
           cache: npm
-      - name: Install and build
-        run: |
-          npm ci
-          npm run build
-          npm run typecheck
-      - name: Portable regression gate
-        run: node --test tests/cli.test.js tests/config.test.js tests/core-client.test.js tests/distribution.test.js
-      - name: Assemble portable CLI archive
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  portable:
+    needs: identity
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 22.23.2
+          cache: npm
+      - run: npm ci && npm run build
+      - name: Assemble portable Node 22 archive
         run: |
           set -euo pipefail
-          mkdir -p release-assets
-          tar -czf release-assets/service-lasso-cli-node22.tar.gz dist package.json README.md
-          (cd release-assets && sha256sum service-lasso-cli-node22.tar.gz > SHA256SUMS.txt)
-      - name: Compute release version
-        id: version
-        run: echo "version=$(date -u +%Y.%-m.%-d)-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          mkdir -p dist-portable
+          tar -czf dist-portable/service-lasso-cli-node22.tar.gz dist package.json README.md
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: portable
+          path: dist-portable/*
+          if-no-files-found: error
+          retention-days: 30
+
+  native:
+    name: Native SEA (${{ matrix.name }})
+    needs: identity
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows x64, os: windows-latest, target: win32-x64 }
+          - { name: Linux x64, os: ubuntu-latest, target: linux-x64 }
+          - { name: Linux arm64, os: ubuntu-24.04-arm, target: linux-arm64 }
+          - { name: macOS arm64, os: macos-15, target: darwin-arm64 }
+          - { name: macOS x64, os: macos-15-intel, target: darwin-x64 }
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          ref: ${{ needs.identity.outputs.source_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 22.23.2
+          cache: npm
+      - run: npm ci
+      - name: Build native executable
+        shell: bash
+        run: npm run package:native -- --output native-assets --source-sha "${{ needs.identity.outputs.source_sha }}" --version "${{ needs.identity.outputs.version }}"
+      - name: Smoke-test native executable with Node absent from PATH
+        shell: bash
+        run: node scripts/smoke-native.mjs --directory native-assets --expected-version "${{ needs.identity.outputs.version }}"
+      - name: Archive native executable
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist-native
+          base="service-lassoctl-${{ needs.identity.outputs.version }}-${{ matrix.target }}"
+          if [ "$RUNNER_OS" = Windows ]; then
+            (cd native-assets && 7z a -tzip "../dist-native/${base}.zip" service-lassoctl.exe provenance.json >/dev/null)
+          else
+            tar -czf "dist-native/${base}.tar.gz" -C native-assets service-lassoctl provenance.json
+          fi
+          ls -l dist-native
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-${{ matrix.target }}
+          path: dist-native/*
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    needs: [identity, test, portable, native]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Checksums
+        run: |
+          set -euo pipefail
+          cd release-assets
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
       - uses: softprops/action-gh-release@v2
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          tag_name: ${{ steps.version.outputs.version }}
-          name: ${{ steps.version.outputs.version }}
-          target_commitish: ${{ github.sha }}
-          files: |
-            release-assets/service-lasso-cli-node22.tar.gz
-            release-assets/SHA256SUMS.txt
+          tag_name: ${{ needs.identity.outputs.version }}
+          name: ${{ needs.identity.outputs.version }}
+          target_commitish: ${{ needs.identity.outputs.source_sha }}
+          files: release-assets/*
           generate_release_notes: true
+          draft: true
+          prerelease: false
+      - name: Publish the release and mark it Latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "${{ needs.identity.outputs.version }}" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease=false --latest

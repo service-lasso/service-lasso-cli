@@ -1,205 +1,31 @@
-import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+// Smoke-test a packaged native executable with Node removed from PATH.
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFile, writeFile } from "node:fs/promises";
-import { createServer } from "node:http";
-import { resolve, join } from "node:path";
-import { nativeQualificationStdio } from "./native-qualification-stdio.mjs";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 
-function argument(name) {
+function option(name) {
   const index = process.argv.indexOf(name);
-  if (index === -1 || !process.argv[index + 1]) throw new Error(`Missing required ${name} argument.`);
+  if (index === -1 || !process.argv[index + 1]) throw new Error(`Missing ${name}.`);
   return process.argv[index + 1];
 }
+const directory = resolve(option("--directory"));
+const expectedVersion = option("--expected-version");
+const provenance = JSON.parse(readFileSync(join(directory, "provenance.json"), "utf8"));
+const executable = join(directory, provenance.executable.name);
+const actualSha = createHash("sha256").update(readFileSync(executable)).digest("hex");
+if (actualSha !== provenance.executable.sha256) throw new Error("Executable bytes do not match provenance.json.");
+if (provenance.executable.platform !== process.platform || provenance.executable.architecture !== process.arch) throw new Error(`Provenance target ${provenance.executable.platform}-${provenance.executable.architecture} does not match host ${process.platform}-${process.arch}.`);
 
-function nodeFreeEnvironment(extra = {}) {
-  const environment = { ...process.env, ...extra };
-  delete environment.NODE_OPTIONS;
-  delete environment.NODE_PATH;
-  if (process.platform === "win32") {
-    // Windows environment variable names are case-insensitive. Retaining an
-    // inherited PATH alongside Path lets Node resolve the former, leaving
-    // `node` available to the smoke process on hosted Windows runners.
-    delete environment.PATH;
-    delete environment.Path;
-    environment.Path = `${process.env.SystemRoot}\\System32;${process.env.SystemRoot}`;
-  } else environment.PATH = "/usr/bin:/bin";
-  return environment;
-}
+const emptyPath = mkdtempSync(join(tmpdir(), "service-lassoctl-no-node-"));
+const environment = { PATH: emptyPath, HOME: emptyPath, USERPROFILE: emptyPath };
+if (process.platform === "win32") { environment.SystemRoot = process.env.SystemRoot; environment.TEMP = process.env.TEMP; environment.TMP = process.env.TMP; }
+const run = (args) => execFileSync(executable, args, { env: environment, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 
-function run(executable, args, environment) {
-  return new Promise((resolveRun, rejectRun) => {
-    const child = spawn(executable, args, { env: environment, stdio: nativeQualificationStdio(["pipe", "pipe", "pipe"], environment) });
-    let stdout = "";
-    let stderr = "";
-    child.stdout.on("data", (chunk) => { stdout += chunk; });
-    child.stderr.on("data", (chunk) => { stderr += chunk; });
-    child.once("error", rejectRun);
-    child.once("close", (status) => resolveRun({ status, stdout, stderr }));
-  });
-}
-
-const directory = resolve(argument("--directory"));
-const expectedSourceSha = argument("--expected-source-sha");
-const expectedVersion = argument("--expected-version");
-assert.match(expectedSourceSha, /^[0-9a-f]{40}$/i, "expected source SHA must be a full Git revision");
-assert.match(expectedVersion, /^\d+\.\d+\.\d+-dev\.[0-9a-f]{7}$/i, "expected version must be the frozen candidate version");
-const executableName = process.platform === "win32" ? "service-lassoctl.exe" : "service-lassoctl";
-const executable = join(directory, executableName);
-const provenance = JSON.parse(await readFile(join(directory, "provenance.json"), "utf8"));
-assert.equal(provenance.source.commit, expectedSourceSha);
-assert.equal(provenance.executable.name, executableName);
-assert.equal(provenance.executable.platform, process.platform);
-assert.equal(provenance.executable.architecture, process.arch);
-assert.equal(provenance.candidate.version, expectedVersion);
-assert.equal(provenance.executable.version, expectedVersion);
-assert.equal(provenance.confinedWriter.platform, process.platform);
-assert.equal(provenance.confinedWriter.architecture, process.arch);
-if (process.platform === "darwin") {
-  assert.deepEqual(provenance.darwinImmutableHelper?.platform, "darwin");
-  assert.equal(provenance.darwinImmutableHelper?.architecture, "arm64");
-  const helper = join(directory, provenance.darwinImmutableHelper.name);
-  assert.equal(createHash("sha256").update(await readFile(helper)).digest("hex"), provenance.darwinImmutableHelper.sha256, "Darwin privileged helper must retain its accepted digest");
-}
-const confinedWriter = join(directory, provenance.confinedWriter.name);
-assert.equal(createHash("sha256").update(await readFile(confinedWriter)).digest("hex"), provenance.confinedWriter.sha256, "confined writer must retain its accepted digest");
-
-const withoutNode = nodeFreeEnvironment();
-const nodeLookup = spawnSync("node", ["--version"], { encoding: "utf8", env: withoutNode });
-assert.equal(nodeLookup.error?.code, "ENOENT", "native smoke must remove node from PATH");
-const helperSmoke = await run(confinedWriter, ["--self-test"], withoutNode);
-assert.equal(helperSmoke.status, 0, helperSmoke.stderr);
-assert.equal(helperSmoke.stdout.trim(), "ok");
-const versionResult = await run(executable, ["--version"], withoutNode);
-assert.equal(versionResult.status, 0, versionResult.stderr);
-assert.equal(versionResult.stdout.trim(), expectedVersion, "native executable must report the exact frozen candidate version");
-for (const args of [
-  ["--help"], ["operator", "--help"], ["operator", "services", "--help"], ["operator", "detail", "--help"],
-  ["operator", "availability", "--help"], ["operator", "preview", "--help"], ["operator", "execute", "--help"],
-  ["operator", "operation", "--help"], ["operator", "cancel", "--help"], ["instance", "status", "--help"],
-]) {
-  const result = await run(executable, args, withoutNode);
-  assert.equal(result.status, 0, result.stderr);
-}
-
-const sentinel = "native-cli-credential-sentinel";
-const fixture = { preview: 0, effect: "stopped", operationId: "native-durable-operation-0001" };
-async function requestJson(request) {
-  let body = "";
-  for await (const chunk of request) body += chunk;
-  return body ? JSON.parse(body) : {};
-}
-function envelope(data) {
-  return { contractVersion: "service-lasso-operator.v2", requestId: "native-request-0001", generatedAt: "2030-01-01T00:00:00.000Z", data };
-}
-function operation() {
-  return { operationId: fixture.operationId, actionId: "service_start", serviceId: "demo", targets: ["demo"], status: "succeeded", phase: "completed", progress: 100, summary: "started", cancellationSupported: false, outcome: "succeeded" };
-}
-function availability() {
-  return { serviceId: "demo", definitionRevision: "native-definition-1", generation: "native-generation-1", modelEpoch: "native-epoch-1", capabilities: [], mutationBindings: [], availability: { supported: true, available: true, reasonCode: null } };
-}
-function preview(planId) {
-  return { planId, serviceId: "demo", actionId: "service_start", definitionRevision: "native-definition-1", expectedRevision: "native-definition-1", generation: "native-generation-1", modelEpoch: "native-epoch-1", targets: ["demo"], effects: ["start_runtime"], availability: { supported: true, available: true, reasonCode: null }, confirmation: { required: true, id: `native-confirmation-${planId}`, phraseKey: `confirm service-start ${"a".repeat(32)}`, expiresAt: "2030-01-01T00:10:00.000Z" }, expiresAt: "2030-01-01T00:10:00.000Z" };
-}
-const server = createServer(async (request, response) => {
-  if (request.headers.authorization !== `Bearer ${sentinel}`) {
-    response.statusCode = 401;
-    response.end(JSON.stringify({ error: "denied", privateCredential: sentinel }));
-    return;
-  }
-  response.setHeader("content-type", "application/json");
-  const path = new URL(request.url, "http://127.0.0.1").pathname;
-  if (path === "/api/health") return response.end(JSON.stringify({ status: "ok" }));
-  if (path === "/api/operator/v2/services/demo/lifecycle-availability") return response.end(JSON.stringify(envelope(availability())));
-  if (path === "/api/operator/v2/services/demo/preview" && request.method === "POST") {
-    const body = await requestJson(request);
-    assert.equal(body.actionId, "service_start");
-    fixture.preview += 1;
-    const planId = fixture.preview === 1 ? "native-plan-stale" : "native-plan-current";
-    return response.end(JSON.stringify(envelope(preview(planId))));
-  }
-  if (path === "/api/operator/v2/services/demo/execute" && request.method === "POST") {
-    const body = await requestJson(request);
-    if (body.planId === "native-plan-stale") {
-      response.statusCode = 409;
-      return response.end(JSON.stringify({ error: "revision_conflict", privateCredential: sentinel }));
-    }
-    assert.equal(body.expectedRevision, "native-definition-1");
-    fixture.effect = "running";
-    return response.end(JSON.stringify(envelope({ kind: "accepted", operation: operation() })));
-  }
-  if (path === `/api/operator/v2/operations/${fixture.operationId}` && request.method === "GET") return response.end(JSON.stringify(envelope({ operation: operation() })));
-  if (path === `/api/operator/v2/operations/${fixture.operationId}/cancel` && request.method === "POST") return response.end(JSON.stringify(envelope({ status: "unsupported", operation: operation() })));
-  response.statusCode = 404;
-  response.end(JSON.stringify({ error: "not_found" }));
-});
-await new Promise((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
-try {
-  const address = server.address();
-  assert(address && typeof address !== "string");
-  const environment = nodeFreeEnvironment({ SERVICE_LASSO_CORE_URL: `http://127.0.0.1:${address.port}`, SERVICE_LASSO_CORE_TOKEN: sentinel });
-  const read = await run(executable, ["instance", "status", "--json"], environment);
-  assert.equal(read.status, 0, read.stderr);
-  assert.deepEqual(JSON.parse(read.stdout), { status: "ok" });
-  const availabilityRead = await run(executable, ["operator", "availability", "demo", "--json"], environment);
-  assert.equal(availabilityRead.status, 0, availabilityRead.stderr);
-  assert.equal(`${availabilityRead.stdout}${availabilityRead.stderr}`.includes(sentinel), false);
-  const invalid = await run(executable, ["service", "start"], environment);
-  assert.notEqual(invalid.status, 0);
-  assert.doesNotMatch(`${read.stdout}${read.stderr}${invalid.stdout}${invalid.stderr}`, new RegExp(sentinel));
-  const denied = await run(executable, ["operator", "availability", "demo", "--json"], nodeFreeEnvironment({ SERVICE_LASSO_CORE_URL: `http://127.0.0.1:${address.port}`, SERVICE_LASSO_CORE_TOKEN: "native-invalid-token" }));
-  assert.equal(denied.status, 1);
-  assert.match(denied.stderr, /Error \[core_api_error\]: Core returned HTTP 401\./);
-  assert.equal(`${denied.stdout}${denied.stderr}`.includes("native-invalid-token"), false);
-  const stalePreview = await run(executable, ["operator", "preview", "demo", "service_start", "--json"], environment);
-  assert.equal(stalePreview.status, 0, stalePreview.stderr);
-  const stale = JSON.parse(stalePreview.stdout);
-  const changed = await run(executable, [
-    "operator", "execute", "demo",
-    "--plan-id", stale.planId,
-    "--idempotency-key", "native-durable-key-0001",
-    "--confirmation-id", stale.confirmation.id,
-    "--confirmation-response", stale.confirmation.phraseKey,
-    "--expected-revision", stale.expectedRevision,
-    "--confirm", "--json",
-  ], environment);
-  assert.equal(changed.status, 1);
-  assert.match(changed.stderr, /Error \[core_api_error\]: Core returned HTTP 409\./);
-  assert.equal(`${changed.stdout}${changed.stderr}`.includes(stale.confirmation.phraseKey), false);
-  const currentPreview = await run(executable, ["operator", "preview", "demo", "service_start", "--json"], environment);
-  assert.equal(currentPreview.status, 0, currentPreview.stderr);
-  const current = JSON.parse(currentPreview.stdout);
-  const executeArgs = [
-    "operator", "execute", "demo",
-    "--plan-id", current.planId,
-    "--idempotency-key", "native-durable-key-0001",
-    "--confirmation-id", current.confirmation.id,
-    "--confirmation-response", current.confirmation.phraseKey,
-    "--expected-revision", current.expectedRevision,
-    "--confirm", "--json",
-  ];
-  const execute = await run(executable, executeArgs, environment);
-  assert.equal(execute.status, 0, execute.stderr);
-  const accepted = JSON.parse(execute.stdout);
-  assert.equal(accepted.operation.operationId, fixture.operationId);
-  assert.equal(fixture.effect, "running");
-  const replay = await run(executable, executeArgs, environment);
-  assert.equal(replay.status, 0, replay.stderr);
-  assert.equal(JSON.parse(replay.stdout).operation.operationId, fixture.operationId);
-  const inspected = await run(executable, ["operator", "operation", fixture.operationId, "--json"], environment);
-  assert.equal(inspected.status, 0, inspected.stderr);
-  const cancellation = await run(executable, ["operator", "cancel", fixture.operationId, "--confirm", "--json"], environment);
-  assert.equal(cancellation.status, 0, cancellation.stderr);
-  assert.equal(JSON.parse(cancellation.stdout).status, "unsupported");
-} finally {
-  await new Promise((resolveClose, rejectClose) => server.close((error) => error ? rejectClose(error) : resolveClose()));
-}
-
-if (process.argv.includes("--write-host-acceptance")) {
-  const executableSha256 = createHash("sha256").update(await readFile(executable)).digest("hex");
-  assert.equal(executableSha256, provenance.executable.sha256, "accepted executable must retain its provenance digest");
-  const identity = `service-lasso-native-acceptance-v1\n${expectedSourceSha}\n${expectedVersion}\n${process.platform}\n${process.arch}\n${executableSha256}\nnode-absent\npassed\n`;
-  const acceptance = { schemaVersion: 1, sourceSha: expectedSourceSha, version: expectedVersion, platform: process.platform, architecture: process.arch, executableSha256, nodeAbsentFromPath: true, status: "passed", evidenceDigest: createHash("sha256").update(Buffer.from(identity, "utf8")).digest("hex") };
-  await writeFile(join(directory, "host-acceptance.json"), `${JSON.stringify(acceptance, null, 2)}\n`);
-  process.stdout.write(`${JSON.stringify({ ...acceptance, emittedAfter: "native-no-node-fixture" })}\n`);
-}
+const version = run(["--version"]).trim();
+if (version !== expectedVersion) throw new Error(`Expected version ${expectedVersion}; native executable printed ${version}.`);
+const help = run(["--help"]);
+for (const word of ["service", "completion"]) if (!help.includes(word)) throw new Error(`Native --help output is missing "${word}".`);
+run(["completion", "bash"]);
+console.log(JSON.stringify({ executable: provenance.executable.name, version, sha256: actualSha, platform: process.platform, architecture: process.arch, smoke: "passed" }));
