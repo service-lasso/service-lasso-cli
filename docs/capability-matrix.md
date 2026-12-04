@@ -8,7 +8,7 @@ external-CLI/Core command boundary and the missing integration contracts.
 
 ## Framework decision boundary
 
-Issue [#20](https://github.com/service-lasso/service-lasso-cli/issues/20) records the source-backed comparison of Commander, Cobra, Kong and clap. `ADR-001` retains TypeScript/Commander for the current slice. The choice does not complete any workflow below and native distribution remains deferred.
+Issue [#20](https://github.com/service-lasso/service-lasso-cli/issues/20) records the source-backed comparison of Commander, Cobra, Kong and clap. `ADR-001` retains TypeScript/Commander for the current slice. The choice does not complete any workflow below.
 
 | Capability | Current evidence | Status / next owner |
 | --- | --- | --- |
@@ -16,8 +16,8 @@ Issue [#20](https://github.com/service-lasso/service-lasso-cli/issues/20) record
 | Argument validation | Commander-required options plus application validation for origins, IDs and released-service references. | Implemented foundation |
 | Stable JSON, stdout/stderr, exit codes | `--json` exists on current commands; application writes results to stdout and `CliError` diagnostics to stderr. The complete taxonomy and every required workflow test are incomplete. | Partial; Issue #1 automation contract |
 | Shell completion | Issue [#24](https://github.com/service-lasso/service-lasso-cli/issues/24) provides deterministic PowerShell, bash and zsh completion generated from the declared Commander tree. It emits only command and option names; it does not query Core, config, filesystem state, credentials or service identifiers. | Implemented; bounded Issue #1 automation/documentation acceptance |
-| Portable Node archive | The release workflow packages `dist`, `package.json`, and README for a Node 22 consumer. | Candidate distribution only; not a standalone binary |
-| Native Windows/Linux/macOS binary | Issues #26 and #28 use Node 22.23.2 SEA with a bundled CommonJS entry, `esbuild` 0.28.2 and `postject` 1.0.0-alpha.6. Each target runs the native executable with Node absent from its child `PATH`, validates source/executable SHA-256 provenance, and exercises a guarded HTTP fixture through durable preview, changed-context denial, one confirmed effect, same-key reconciliation, operation get/wait and unsupported cancellation. The verifier takes `github.sha` as its full expected merge context. PR provenance requires distinct full source-head, base and merge-context SHAs; push provenance accepts only an explicit empty expected base with null/absent recorded base and source-equal merge context. Linux separately runs the native executable against pinned source-built guarded Core. | In progress; target-host fixture and actual-Core evidence are separate from release qualification |
+| Portable Node archive | The release workflows package `dist`, `package.json`, and README for a Node 22 consumer. | Implemented; shipped alongside the native binaries |
+| Native Windows/Linux/macOS binary | Node 22.23.2 SEA (`esbuild` bundle + `postject`, ad-hoc signed on macOS) built on matching runners for Windows x64, Linux x64/arm64 and macOS arm64/x64; each executable is smoke-tested with Node absent from `PATH`, and Linux also runs it against source-built Core. | Implemented; shipped in stable and candidate releases |
 | Shared API-client opportunity with TUI | `CoreClient` is separate from parsing and accepts injected fetch. The authoritative sharing boundary is the versioned Core HTTP contract; a shared TypeScript package is possible only after TUI contract alignment. | Deferred architecture decision |
 
 | Workflow | Status | Contract and boundary |
@@ -37,7 +37,7 @@ Issue [#20](https://github.com/service-lasso/service-lasso-cli/issues/20) record
 | Remove, inbox/history and logs | Planned | Requires the owning Core API and data-access contracts. |
 | Checksum-bound CLI candidate distribution | Implemented | A manual workflow dispatch from `develop` produces an exact-version Node 22 package archive, immutable candidate record, and SHA-256 manifest. The archive is smoke-tested by clean consumers on Windows, Linux, and macOS. |
 | Shell completion | Implemented | Issue #24 provides deterministic static-safe PowerShell, bash and zsh source derived from declared Commander commands/options. PowerShell applies ordinal literal-prefix filtering, including for wildcard and punctuation input; bash and zsh retain their literal-prefix checks. Its zsh bootstrap uses `compinit -i -D`, preserving insecure-path denial and suppressing `.zcompdump` writes; `-D` may still read an existing dump. The supported shell set is intentionally limited to PowerShell, bash and zsh; a Fish-completion review observation is out of Issue #24 scope, not a runtime claim. It is separate from native binaries, distribution and full Issue #1 completion. |
-| Standalone binaries | In progress | Issue #26 target-host SEA artifacts are checksum-bound per build. No bit-for-bit cross-build reproducibility requirement has been adopted; each artifact is verified by its own provenance SHA-256. |
+| Standalone binaries | Implemented | Native archives per platform with `provenance.json`, checksummed in `SHA256SUMS.txt`. |
 | Core executable compatibility | Implemented foundation | This package installs `service-lassoctl`; Core retains `service-lasso` for its in-process, local-runtime CLI. |
 
 ## Safety properties in this slice
