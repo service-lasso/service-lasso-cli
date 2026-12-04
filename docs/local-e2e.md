@@ -24,9 +24,8 @@ The existing local runtime and services are never selected.
 
 `result.json` identifies source/tool/output hashes and individual outcomes. Exit0
 means only this ordinary source/read smoke passed. `fullLifecycle.status=BLOCKED`
-records missing admitted template/native authoring/lifecycle dependencies; it never
-means the whole CLI or a packaged native binary is qualified. Native39 authoring,
-SEA/platform packaging, publication, deployment and release remain separate gates.
+records missing admitted template/lifecycle dependencies. Native SEA packaging is
+covered separately by CI and the release workflows.
 The dedicated workflow is manually dispatched with an exact Core revision; it
 builds fresh and publishes only the secret-free result projection.
 
@@ -58,8 +57,7 @@ Windows forwards a verified literal npm-cli.js under the same Node22 runtime.
 Child home, appdata, localappdata, config/cache and temporary paths are private.
 
 Automatic source and portable jobs run separately on actual Linux, Windows and
-macOS hosts. macOS results are exploratory/deferred ordinary evidence, not GA or
-protected native acceptance. No mocked policy replaces real host verification.
+macOS hosts. No mocked policy replaces real host verification.
 The separate `scripts/e2e-platform.test.mjs` integration test requires explicit
 `SERVICE_LASSO_TEST_CORE_DIR` and `SERVICE_LASSO_TEST_CORE_REVISION` for the actual
 shared setup source; generic helper tests remain independent of Core dependencies.
