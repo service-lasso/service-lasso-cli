@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, mkdir, writeFile, access, readFile, readdir, copyFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, access, readFile, readdir, copyFile, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import test from 'node:test';
@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { installPortable, npmTool, preparePortable } from '../scripts/e2e-portable.mjs';
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 async function fixture() {
-  const output = await mkdtemp(join(tmpdir(), 'cli-portable-negative-'));
+  const output = await realpath(await mkdtemp(join(tmpdir(), 'cli-portable-negative-')));
   const env = { HOME: output, USERPROFILE: output, PATH: dirname(process.execPath) + delimiter + process.env.PATH, ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}) };
   return { output, environment: env, tool: await npmTool(env), execute: command };
 }
