@@ -45,8 +45,12 @@ test('prepared portable consumer preserves stamped entry and every runtime modul
   const root = fileURLToPath(new URL('../', import.meta.url));
   const revision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
   const build = join(context.output, 'build');
-  const compiled = await command(process.execPath, [join(root, 'node_modules/typescript/bin/tsc'), '-p', join(root, 'tsconfig.json'), '--outDir', join(build, 'dist')], { cwd: root, env: context.environment, timeout: 60000 });
-  assert.equal(compiled.code, 0, compiled.stderr);
+  await mkdir(build);
+  const compilerProject = join(build, 'tsconfig.json');
+  // Match the ordinary runtime inventory; the SEA shim is native-only.
+  await writeFile(compilerProject, JSON.stringify({ extends: join(root, 'tsconfig.json'), compilerOptions: { outDir: join(build, 'dist'), typeRoots: [join(root, 'node_modules/@types')] }, exclude: [join(root, 'src/sea-entry.ts')] }));
+  const compiled = await command(process.execPath, [join(root, 'node_modules/typescript/bin/tsc'), '-p', compilerProject], { cwd: root, env: context.environment, timeout: 60000 });
+  assert.equal(compiled.code, 0, compiled.stderr + compiled.stdout);
   const result = await preparePortable({ ...context, root, build, revision });
   const consumed = await command(process.execPath, [result.executable, '--version'], { env: context.environment });
   assert.equal(consumed.code, 0);
