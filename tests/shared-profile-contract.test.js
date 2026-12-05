@@ -23,6 +23,7 @@ test('one read-only profile selects the same actual Core through CLI and the ori
   const original = Object.fromEntries(keys.map(key => [key, process.env[key]]));
   const token = randomBytes(32).toString('hex');
   let server;
+  let probeCreated = false;
   try {
     await mkdir(join(root, 'services', 'shared-profile-target'), { recursive: true });
     await writeFile(join(root, 'services', 'shared-profile-target', 'service.json'), JSON.stringify({ id: 'shared-profile-target', name: 'Shared profile target', description: 'Owned Core contract fixture', enabled: true, autostart: false }), { mode: 0o600 });
@@ -37,6 +38,7 @@ test('one read-only profile selects the same actual Core through CLI and the ori
     const env = { ...process.env, SHARED_CORE_CREDENTIAL: token, SERVICE_LASSO_CORE_URL: 'http://127.0.0.1:1', SERVICE_LASSO_CORE_TOKEN: 'ignored-legacy', GOWORK: 'off' };
     const cli = await run(process.execPath, ['dist/index.js', '--connections', file, '--profile', 'shared', 'operator', 'services', '--json'], { cwd: resolve(), env, timeout: 15000 });
     await mkdir(probe);
+    probeCreated = true;
     await copyFile(new URL('./fixtures/shared-profile-probe.go.txt', import.meta.url), join(probe, 'main.go'));
     const tui = await run(go, ['run', './cmd/shared-profile-contract-probe', file, 'shared'], { cwd: tuiRoot, env, timeout: 120000, maxBuffer: 1024 * 1024 });
     const cliIds = JSON.parse(cli.stdout).rows.map(row => row.serviceId);
@@ -50,7 +52,7 @@ test('one read-only profile selects the same actual Core through CLI and the ori
     assert.equal(identity.auth.actor.kind, 'local-token');
   } finally {
     await server?.stop();
-    await rm(probe, { recursive: true, force: true });
+    if (probeCreated) await rm(probe, { recursive: true, force: true });
     for (const key of keys) { if (original[key] === undefined) delete process.env[key]; else process.env[key] = original[key]; }
     await rm(root, { recursive: true, force: true });
     assert.equal(execFileSync('git', ['-C', tuiRoot, 'status', '--porcelain'], { encoding: 'utf8' }).trim(), '');
