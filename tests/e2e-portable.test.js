@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, mkdir, writeFile, access, readFile, readdir, copyFile, realpath } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, access, readFile, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import test from 'node:test';
@@ -45,11 +45,8 @@ test('prepared portable consumer preserves stamped entry and every runtime modul
   const root = fileURLToPath(new URL('../', import.meta.url));
   const revision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
   const build = join(context.output, 'build');
-  await mkdir(join(build, 'dist'), { recursive: true });
-  // The native SEA shim is not part of the ordinary portable runtime.
-  for (const file of await readdir(join(root, 'dist'))) {
-    if (file.endsWith('.js') && file !== 'sea-entry.js') await copyFile(join(root, 'dist', file), join(build, 'dist', file));
-  }
+  const compiled = await command(process.execPath, [join(root, 'node_modules/typescript/bin/tsc'), '-p', join(root, 'tsconfig.json'), '--outDir', join(build, 'dist')], { cwd: root, env: context.environment, timeout: 60000 });
+  assert.equal(compiled.code, 0, compiled.stderr);
   const result = await preparePortable({ ...context, root, build, revision });
   const consumed = await command(process.execPath, [result.executable, '--version'], { env: context.environment });
   assert.equal(consumed.code, 0);
