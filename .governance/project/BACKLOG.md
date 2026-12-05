@@ -11,7 +11,7 @@ qualification-receipt and protected-candidate gating was removed in #79/#80 and
 | Implemented | [#22](https://github.com/service-lasso/service-lasso-cli/issues/22) | Durable operator/v2 workflows against real Core (preview, execute, operation readback, cancel). |
 | Open | [#92](https://github.com/service-lasso/service-lasso-cli/issues/92) | One-step lifecycle wrapper and bounded `--wait` for operations (SPEC-CLI-DURABLE-OPERATIONS). |
 | Open | [#93](https://github.com/service-lasso/service-lasso-cli/issues/93) | operator/v2 read commands the TUI uses (logs, forms, graph, stack-runtime, inbox/queue/audit). |
-| Open | [#94](https://github.com/service-lasso/service-lasso-cli/issues/94) | Portable package `--version` reports 0.1.0. |
+| Open | [#94](https://github.com/service-lasso/service-lasso-cli/issues/94) | Stable portable package and command report the release identity (SPEC-CLI-PORTABLE-E2E). |
 | Open | [#95](https://github.com/service-lasso/service-lasso-cli/issues/95) | Share connection profiles with the TUI. |
 | In progress | [#1](https://github.com/service-lasso/service-lasso-cli/issues/1) | Authenticated connections, remote transfer/install, remaining lifecycle and durable-operation reconciliation. |
 | Blocked on template release | [#8](https://github.com/service-lasso/service-lasso-cli/issues/8) | `service init` needs a published, accepted `service-template` tag/archive/contract tuple; `--template-root` already materialises an accepted bundle. |

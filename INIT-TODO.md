@@ -10,4 +10,5 @@
 - [x] Stable releases from `main` (marked Latest) and manual `develop` candidates.
 - [ ] Accepted `service-template` release so default `service init` output can be enabled (#8).
 - [ ] Authenticated remote connections, transfer/install and remaining Issue #1 workflows.
+- [x] CLI #94 stamp and smoke the stable portable version (SPEC-CLI-PORTABLE-E2E).
 - [x] CLI #92 ship bounded operator waits and confirmed one-step execution (SPEC-CLI-DURABLE-OPERATIONS).

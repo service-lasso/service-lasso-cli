@@ -17,5 +17,9 @@ Distribution is a plain Node 22 single-executable (SEA) binary per platform
 (Windows x64, Linux x64/arm64, macOS arm64/x64) plus a portable Node 22
 package, built, smoke-tested, checksummed and published by GitHub Actions.
 
+CLI #94 binds the stable portable package version and executable output to the
+same release identity used for native artifacts. The publisher smokes the
+extracted portable tarball before publication.
+
 CLI #92 provides bounded waits and a confirmed one-step operator flow using
 Core preview and durable readback authority.
