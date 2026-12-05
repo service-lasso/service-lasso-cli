@@ -35,7 +35,7 @@ test('one read-only profile selects the same actual Core through CLI and the ori
     const file = join(root, 'connections.json');
     const contents = JSON.stringify({ defaultProfile: 'shared', profiles: { shared: { url: server.url, tokenEnv: 'SHARED_CORE_CREDENTIAL', authMode: 'local-admin' } } });
     await writeFile(file, contents, { mode: 0o600 });
-    const env = { ...process.env, SHARED_CORE_CREDENTIAL: token, SERVICE_LASSO_CORE_URL: 'http://127.0.0.1:1', SERVICE_LASSO_CORE_TOKEN: 'ignored-legacy', GOWORK: 'off' };
+    const env = { ...process.env, SERVICE_LASSO_API_URL: '', SERVICE_LASSO_API_TOKEN_ENV: '', SERVICE_LASSO_API_PROFILE: '', SERVICE_LASSO_CONNECTIONS_CONFIG: '', SHARED_CORE_CREDENTIAL: token, SERVICE_LASSO_CORE_URL: 'http://127.0.0.1:1', SERVICE_LASSO_CORE_TOKEN: 'ignored-legacy', GOWORK: 'off' };
     const cli = await run(process.execPath, ['dist/index.js', '--connections', file, '--profile', 'shared', 'operator', 'services', '--json'], { cwd: resolve(), env, timeout: 15000 });
     await mkdir(probe);
     probeCreated = true;

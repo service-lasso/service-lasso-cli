@@ -83,7 +83,7 @@ test('global --profile reaches the actual CLI client without reading or rewritin
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
   try {
     await fixture(profile(`http://127.0.0.1:${server.address().port}`), async file => {
-      const child = spawn(process.execPath, ['dist/index.js', '--connections', file, '--profile', 'local', 'instance', 'status', '--json'], { env: { ...process.env, PROFILE_SECRET: 'cli95-env-only', SERVICE_LASSO_CORE_TOKEN: 'ignored-legacy' }, stdio: ['ignore', 'pipe', 'pipe'] });
+      const child = spawn(process.execPath, ['dist/index.js', '--connections', file, '--profile', 'local', 'instance', 'status', '--json'], { env: { ...process.env, SERVICE_LASSO_API_URL: '', SERVICE_LASSO_API_TOKEN_ENV: '', SERVICE_LASSO_API_PROFILE: '', SERVICE_LASSO_CONNECTIONS_CONFIG: '', PROFILE_SECRET: 'cli95-env-only', SERVICE_LASSO_CORE_TOKEN: 'ignored-legacy' }, stdio: ['ignore', 'pipe', 'pipe'] });
       let out = ''; child.stdout.on('data', value => { out += value; }); child.stderr.on('data', value => { out += value; });
       const [code] = await once(child, 'close');
       assert.equal(code, 0, out); assert.ok(!out.includes('cli95-env-only') && !out.includes('ignored-legacy'));
