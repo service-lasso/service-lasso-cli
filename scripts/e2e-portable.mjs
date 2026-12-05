@@ -46,7 +46,7 @@ export async function preparePortable({ build, output, root, revision, environme
   await writeFile(entry, compiled.replace(marker, `.version("${version}")`), { mode: 0o600 });
   const packed = JSON.parse(await npmRun(tool, ['pack', '--ignore-scripts', '--json', '--pack-destination', archives], stage, environment, execute, join(output, 'portable-pack.log'), writeEvidence));
   if (!Array.isArray(packed) || packed.length !== 1 || basename(packed[0].filename ?? '') !== packed[0].filename || !packed[0].filename.endsWith('.tgz')) throw new Error('Portable pack must produce exactly one local archive.');
-  const expectedFiles = ['README.md', 'package.json', ...['index', 'config', 'errors', 'core-client', 'scaffold', 'template', 'completion'].map(name => `dist/${name}.js`)].sort();
+  const expectedFiles = ['README.md', 'package.json', ...['index', 'config', 'errors', 'core-client', 'scaffold', 'template', 'completion', 'connection-profile'].map(name => `dist/${name}.js`)].sort();
   if (JSON.stringify(packed[0].files?.map(file => file.path).sort()) !== JSON.stringify(expectedFiles)) throw new Error('Portable archive inventory contains missing or unexpected files.');
   const archive = join(archives, packed[0].filename), sha256 = hash(await readFile(archive));
   await installPortable({ archive, expectedHash: sha256, consumer, environment, execute, tool, log: join(output, 'portable-install.log'), createDirectory, writeEvidence });
