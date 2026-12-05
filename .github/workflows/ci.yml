@@ -138,4 +138,3 @@ jobs:
           for suffix in win32-x64.zip linux-x64.tar.gz linux-arm64.tar.gz darwin-arm64.tar.gz darwin-x64.tar.gz; do echo "$suffix" > "$assets/service-lassoctl-$version-$suffix"; done
           node scripts/stamp-service-json.mjs --template service.json --version "$version" --tag "$version" --asset-dir "$assets"
           node scripts/validate-service-json.mjs --core-dir core-validator --stamped "$assets/service.json"
-
