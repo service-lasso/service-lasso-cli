@@ -10,4 +10,6 @@
 - [x] Stable releases from `main` (marked Latest) and manual `develop` candidates.
 - [ ] Accepted `service-template` release so default `service init` output can be enabled (#8).
 - [ ] Authenticated remote connections, transfer/install and remaining Issue #1 workflows.
+- [x] CLI #94 stamp and smoke the stable portable version (SPEC-CLI-PORTABLE-E2E).
+
 - [x] #95 shared TUI profile JSON: SPEC-CLI-SHARED-PROFILE; focused source and actual CLI/TUI/Core contract proof passed.
