@@ -116,6 +116,59 @@ export function createProgram(): Command {
     const { coreUrl, connection } = program.opts<{ coreUrl?: string; connection?: string }>();
     print(await (await client(coreUrl, connection)).operatorV2LifecycleAvailability(serviceId), Boolean(options.json));
   });
+  const readLimit = (value: string): number => {
+    if (!/^[1-9][0-9]*$/.test(value) || !Number.isSafeInteger(Number(value))) throw new CliError("invalid_operator_selection", "Limit must be a positive integer within the command's bound.");
+    return Number(value);
+  };
+  operator.command("logs").argument("<service-id>")
+    .option("--stream <stream>", "combined, stdout, stderr or declared", "combined")
+    .option("--search <text>", "bounded log search")
+    .option("--limit <rows>", "at most 50 rows", readLimit, 25).option("--cursor <cursor>", "opaque continuation cursor")
+    .option("--json", "print JSON").description("Read a bounded operator log page.")
+    .action(async (serviceId: string, options: { stream: string; search?: string; limit: number; cursor?: string; json?: boolean }) => {
+      const { coreUrl, connection } = program.opts<{ coreUrl?: string; connection?: string }>();
+      print(await (await client(coreUrl, connection)).operatorV2Logs(serviceId, options), Boolean(options.json));
+    });
+  operator.command("forms").argument("<service-id>").argument("<kind>", "config, setup, action, update or removal")
+    .option("--json", "print JSON").description("Read a typed operator form without submitting it.")
+    .action(async (serviceId: string, kind: string, options: { json?: boolean }) => {
+      if (!["config", "setup", "action", "update", "removal"].includes(kind)) throw new CliError("invalid_operator_selection", "Form kind must be config, setup, action, update or removal.");
+      const { coreUrl, connection } = program.opts<{ coreUrl?: string; connection?: string }>();
+      print(await (await client(coreUrl, connection)).operatorV2Form(serviceId, kind as import("./operator-read-contract.js").OperatorFormKind), Boolean(options.json));
+    });
+  operator.command("graph").option("--limit <groups>", "at most 10 graph groups", readLimit, 10)
+    .option("--cursor <cursor>", "opaque continuation cursor").option("--json", "print JSON")
+    .description("Read bounded dependency graph groups.")
+    .action(async (options: { limit: number; cursor?: string; json?: boolean }) => {
+      const { coreUrl, connection } = program.opts<{ coreUrl?: string; connection?: string }>();
+      print(await (await client(coreUrl, connection)).operatorV2Graph(options), Boolean(options.json));
+    });
+  operator.command("stack-runtime").argument("[service-ids...]", "at most 25 distinct service IDs")
+    .option("--json", "print JSON").description("Read workspace runtime and selected-service observations.")
+    .action(async (serviceIds: string[], options: { json?: boolean }) => {
+      const { coreUrl, connection } = program.opts<{ coreUrl?: string; connection?: string }>();
+      print(await (await client(coreUrl, connection)).operatorV2StackRuntime(serviceIds), Boolean(options.json));
+    });
+  operator.command("health-samples").argument("<service-ids...>", "1 to 25 distinct service IDs")
+    .option("--json", "print JSON").description("Read the retained 15-minute HTTP check observations.")
+    .action(async (serviceIds: string[], options: { json?: boolean }) => {
+      const { coreUrl, connection } = program.opts<{ coreUrl?: string; connection?: string }>();
+      print(await (await client(coreUrl, connection)).operatorV2HealthSamples(serviceIds), Boolean(options.json));
+    });
+  for (const kind of ["inbox", "queue", "audit"] as const) {
+    const command = operator.command(kind).option("--service <id>", "select one service")
+      .option("--filter <filter>", kind === "inbox" ? "all, unread, updates, system, workflow, service, errors or hidden" : kind === "queue" ? "all, open, acknowledged or deferred" : "all, success, failure, denied or skipped", kind === "queue" ? "open" : "all")
+      .option("--limit <rows>", "at most 25 rows", readLimit, 25).option("--cursor <cursor>", "opaque continuation cursor")
+      .option("--json", "print JSON").description(`Read a bounded operator ${kind} metadata page.`);
+    if (kind === "audit") command.option("--action <name>", "select an exact audit action");
+    command.action(async (options: { service?: string; filter: string; limit: number; cursor?: string; action?: string; json?: boolean }) => {
+      const { coreUrl, connection } = program.opts<{ coreUrl?: string; connection?: string }>();
+      const core = await client(coreUrl, connection);
+      const selection = { ...options, serviceId: options.service };
+      const page = kind === "inbox" ? await core.operatorV2Inbox(selection) : kind === "queue" ? await core.operatorV2Queue(selection) : await core.operatorV2Audit(selection);
+      print(page, Boolean(options.json));
+    });
+  }
   operator.command("preview").argument("<service-id>").argument("<action-id>")
     .option("--definition-revision <revision>", "definition revision override")
     .option("--expected-revision <revision>", "expected revision override")

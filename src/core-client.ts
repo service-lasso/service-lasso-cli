@@ -1,3 +1,5 @@
+import { readBoundedOperatorBody, parseOperatorJson, operatorReadEnvelope, operatorServiceId, operatorId, operatorText, operatorInput, operatorSelection, operatorServiceSelection, readLogs, readForm, readGraph, readStack, readSamples, readInbox, readQueue, readAudit } from "./operator-read-contract.js";
+import type { OperatorPageSelection, OperatorFormKind } from "./operator-read-contract.js";
 import { CliError } from "./errors.js";
 import { assertCoreTokenTransport } from "./config.js";
 
@@ -32,11 +34,6 @@ export class CoreClient {
   }
 
   public async operatorStatus(): Promise<OperatorStatus> { return operatorStatusRecord(await this.request("/api/runtime/instance")); }
-  public async setup(): Promise<SetupStatus> { return setupStatusRecord(await this.request("/api/setup/status")); }
-  public async serviceHealth(serviceId: string): Promise<ServiceHealthStatus> { return serviceHealthRecord(await this.request(`/api/services/${this.serviceId(serviceId)}/health`)); }
-  public async serviceDependencies(serviceId: string): Promise<ServiceDependencies> {
-    return serviceDependenciesRecord(this.serviceId(serviceId), await this.request("/api/dependencies"));
-  }
 
   private async operatorV2(path: string, init?: RequestInit): Promise<unknown> {
     const value = await this.request(`/api/operator/v2${path}`, init);
@@ -60,6 +57,62 @@ export class CoreClient {
 
   public operatorV2Detail(serviceId: string): Promise<unknown> {
     return this.operatorV2(`/services/${this.serviceId(serviceId)}`);
+  }
+
+  private async operatorRead<T>(path: string, validate: (data: unknown) => T): Promise<T> {
+    const response = await this.request(`/api/operator/v2${path}`, undefined, false, false, true);
+    return validate(operatorReadEnvelope(response));
+  }
+
+  private operatorReadService(serviceId: string): string {
+    if (!operatorServiceId(serviceId)) operatorInput();
+    return encodeURIComponent(serviceId);
+  }
+
+  public operatorV2Logs(serviceId: string, options: { stream?: string; search?: string; limit?: number; cursor?: string } = {}) {
+    const id = this.operatorReadService(serviceId);
+    const stream = options.stream ?? "combined";
+    if (!["combined", "stdout", "stderr", "declared"].includes(stream) || options.search !== undefined && !operatorText(options.search, 256)) operatorInput();
+    const query = operatorSelection({ limit: options.limit ?? 25, cursor: options.cursor }, 50);
+    query.set("stream", stream); if (options.search) query.set("search", options.search);
+    return this.operatorRead(`/services/${id}/logs?${query}`, data => readLogs(data, serviceId, options.limit ?? 25));
+  }
+
+  public operatorV2Form(serviceId: string, kind: OperatorFormKind) {
+    const id = this.operatorReadService(serviceId);
+    if (!["config", "setup", "action", "update", "removal"].includes(kind)) operatorInput();
+    return this.operatorRead(`/services/${id}/${kind}-form`, data => readForm(data, kind, serviceId));
+  }
+
+  public operatorV2Graph(options: Pick<OperatorPageSelection, "limit" | "cursor"> = {}) {
+    const query = operatorSelection(options, 10);
+    return this.operatorRead(`/graph?${query}`, data => readGraph(data, options.limit ?? 10));
+  }
+
+  public operatorV2StackRuntime(serviceIds: readonly string[] = []) {
+    const query = operatorServiceSelection(serviceIds);
+    return this.operatorRead(`/stack-runtime${query.size ? "?" + query : ""}`, data => readStack(data, serviceIds));
+  }
+
+  public operatorV2HealthSamples(serviceIds: readonly string[]) {
+    const query = operatorServiceSelection(serviceIds, true);
+    return this.operatorRead(`/health-check-samples?${query}`, data => readSamples(data, serviceIds));
+  }
+
+  public operatorV2Inbox(options: OperatorPageSelection = {}) {
+    const query = operatorSelection(options, 25, ["all", "unread", "updates", "system", "workflow", "service", "errors", "hidden"], "all");
+    return this.operatorRead(`/inbox?${query}`, data => readInbox(data, options.limit ?? 25, options.serviceId));
+  }
+
+  public operatorV2Queue(options: OperatorPageSelection = {}) {
+    const query = operatorSelection(options, 25, ["all", "open", "acknowledged", "deferred"], "open", "status");
+    return this.operatorRead(`/queue?${query}`, data => readQueue(data, options.limit ?? 25, options.serviceId));
+  }
+
+  public operatorV2Audit(options: OperatorPageSelection & { action?: string } = {}) {
+    const query = operatorSelection(options, 25, ["all", "success", "failure", "denied", "skipped"], "all", "status");
+    if (options.action !== undefined) { if (!operatorId(options.action)) operatorInput(); query.set("action", options.action); }
+    return this.operatorRead(`/audit?${query}`, data => readAudit(data, options.limit ?? 25, options.serviceId));
   }
 
   public operatorV2LifecycleAvailability(serviceId: string): Promise<unknown> {
@@ -126,9 +179,10 @@ export class CoreClient {
     return response.operation;
   }
 
-  private async request(path: string, init?: RequestInit, acceptConflict = false, useLocalAdminToken = false): Promise<unknown> {
+  private async request(path: string, init?: RequestInit, acceptConflict = false, useLocalAdminToken = false, boundedOperatorRead = false): Promise<unknown> {
     let response: Response;
     let raw: string;
+    let invalidBoundedBody = false;
     try {
       response = await this.requestFetch(new URL(path, this.options.baseUrl), {
         ...init,
@@ -142,8 +196,15 @@ export class CoreClient {
           ...init?.headers,
         },
       });
-      raw = await response.text();
+      if (boundedOperatorRead && !response.ok) {
+        void response.body?.cancel().catch(() => undefined);
+        raw = "";
+      } else if (boundedOperatorRead) {
+        try { raw = await readBoundedOperatorBody(response); }
+        catch (error) { invalidBoundedBody = error instanceof CliError && error.code === "invalid_core_response"; throw error; }
+      } else raw = await response.text();
     } catch (error) {
+      if (invalidBoundedBody) throw new CliError("invalid_core_response", "Core returned an invalid operator/v2 response.");
       // Fetch implementations can include request headers in their errors. Do
       // not expose their detail because it may contain the configured token.
       throw new CliError("core_unreachable", "Could not reach Service Lasso Core.", "Set SERVICE_LASSO_CORE_URL or run `service-lassoctl config set core-url <url>`.");
@@ -154,7 +215,7 @@ export class CoreClient {
       throw new CliError("core_api_error", `Core returned HTTP ${response.status}.`);
     }
     try {
-      return raw ? JSON.parse(raw) : {};
+      return raw ? boundedOperatorRead ? parseOperatorJson(raw) : JSON.parse(raw) : {};
     } catch {
       throw new CliError("invalid_core_response", "Core returned a non-JSON response.");
     }
@@ -249,34 +310,6 @@ function operatorStatusRecord(value: unknown): OperatorStatus {
     || !["active", "stale", "unknown"].includes(instance.status as string)) throw new CliError("invalid_core_response", "Core returned an invalid operator status response.");
   return { instance: { instanceId: instance.instanceId, generationId: instance.generationId, phase: instance.phase as OperatorStatus["instance"] extends infer T ? T extends { phase: infer P } ? P : never : never, status: instance.status as "active" | "stale" | "unknown", version: instance.version, startedAt: instance.startedAt, updatedAt: instance.updatedAt }, registry: { activeCount: registry.activeCount as number, staleCount: registry.staleCount as number, unknownCount: registry.unknownCount as number } };
 }
-
-export interface SetupStatus { setup: { contractVersion: "service-lasso.setup-status.v1"; state: "not_required" | "setup_required" | "setup_in_progress" | "setup_complete" | "setup_failed"; setupMode: boolean; vault: { required: boolean; ready: boolean } } }
-function setupStatusRecord(value: unknown): SetupStatus {
-  const response = record(value, "Core returned an invalid setup status response."); const setup = record(response.setup, "Core returned an invalid setup status response."); const vault = record(setup.vault, "Core returned an invalid setup status response.");
-  if (setup.contractVersion !== "service-lasso.setup-status.v1" || !["not_required", "setup_required", "setup_in_progress", "setup_complete", "setup_failed"].includes(setup.state as string) || typeof setup.setupMode !== "boolean" || typeof vault.required !== "boolean" || typeof vault.ready !== "boolean") throw new CliError("invalid_core_response", "Core returned an invalid setup status response.");
-  return { setup: { contractVersion: "service-lasso.setup-status.v1", state: setup.state as SetupStatus["setup"]["state"], setupMode: setup.setupMode, vault: { required: vault.required, ready: vault.ready } } };
-}
-
-export interface ServiceHealthStatus { serviceId: string; health: { type: "process" | "http" | "tcp" | "udp" | "file" | "variable" | "aggregate" | "provider" | "unknown"; healthy: boolean; checks?: Array<{ id: string; type: "process" | "http" | "tcp" | "udp" | "file" | "variable"; required: boolean; healthy: boolean; attempts: number }> } }
-function serviceHealthRecord(value: unknown): ServiceHealthStatus {
-  const response = record(value, "Core returned an invalid service health response."); const health = record(response.health, "Core returned an invalid service health response.");
-  const healthTypes = ["process", "http", "tcp", "udp", "file", "variable", "aggregate", "provider", "unknown"];
-  if (!opaqueId(response.serviceId) || !healthTypes.includes(health.type as string) || typeof health.healthy !== "boolean") throw new CliError("invalid_core_response", "Core returned an invalid service health response.");
-  let checks: ServiceHealthStatus["health"]["checks"];
-  if (health.checks !== undefined) { if (!Array.isArray(health.checks)) throw new CliError("invalid_core_response", "Core returned an invalid service health response."); checks = health.checks.map((check) => { const entry = record(check, "Core returned an invalid service health response."); if (!opaqueId(entry.id) || !["process", "http", "tcp", "udp", "file", "variable"].includes(entry.type as string) || typeof entry.required !== "boolean" || typeof entry.healthy !== "boolean" || typeof entry.attempts !== "number" || !Number.isSafeInteger(entry.attempts) || entry.attempts < 0) throw new CliError("invalid_core_response", "Core returned an invalid service health response."); return { id: entry.id, type: entry.type as "process" | "http" | "tcp" | "udp" | "file" | "variable", required: entry.required, healthy: entry.healthy, attempts: entry.attempts }; }); }
-  return { serviceId: response.serviceId, health: { type: health.type as ServiceHealthStatus["health"]["type"], healthy: health.healthy, ...(checks ? { checks } : {}) } };
-}
-
-export interface ServiceDependencies { serviceId: string; dependencies: string[] }
-function serviceDependenciesRecord(serviceId: string, value: unknown): ServiceDependencies {
-  const response = record(value, "Core returned an invalid service dependency response."); const dependencies = record(response.dependencies, "Core returned an invalid service dependency response.");
-  if (!Array.isArray(dependencies.nodes) || !Array.isArray(dependencies.edges) || dependencies.nodes.some((node) => !recordHasSafeId(node)) || dependencies.edges.some((edge) => !edge || typeof edge !== "object" || Array.isArray(edge) || !opaqueId((edge as Record<string, unknown>).from) || !opaqueId((edge as Record<string, unknown>).to))) throw new CliError("invalid_core_response", "Core returned an invalid service dependency response.");
-  const nodes = new Set(dependencies.nodes.map((node) => (node as { id: string }).id)); if (!nodes.has(serviceId)) throw new CliError("invalid_core_response", "Core returned an invalid service dependency response.");
-  const ids = dependencies.edges.filter((edge) => (edge as { to: string }).to === serviceId).map((edge) => (edge as { from: string }).from);
-  if (ids.some((id) => !nodes.has(id))) throw new CliError("invalid_core_response", "Core returned an invalid service dependency response.");
-  return { serviceId, dependencies: [...new Set(ids)].sort() };
-}
-function recordHasSafeId(value: unknown): boolean { return Boolean(value && typeof value === "object" && !Array.isArray(value) && opaqueId((value as Record<string, unknown>).id)); }
 
 function previewRecord(value: unknown): LifecyclePreview {
   const response = record(value);
