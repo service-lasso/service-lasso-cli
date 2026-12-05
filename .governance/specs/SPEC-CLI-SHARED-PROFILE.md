@@ -20,3 +20,7 @@ unchanged profile bytes. A real contract test has both actual clients select the
 same owned Core using one file. Typecheck, full CLI tests, distinct review,
 normal required checks and exact postmerge proof precede closure. No native,
 release, publication or deployment claim follows.
+
+CLI95-ARTIFACT: Integrated portable profile qualification retains its staged-to-
+installed entry digest guard after #94 version stamping. Restore the staged
+entry path binding only; do not remove or relax any installed-byte comparison.
