@@ -27,6 +27,14 @@ service-lassoctl instance inspect --json
 service-lassoctl service list
 service-lassoctl operator services --json
 service-lassoctl operator detail <service-id> --json
+service-lassoctl operator logs <service-id> --search "ready" --limit 25 --json
+service-lassoctl operator forms <service-id> config --json
+service-lassoctl operator graph --limit 10 --json
+service-lassoctl operator stack-runtime <service-id> --json
+service-lassoctl operator health-samples <service-id> --json
+service-lassoctl operator inbox --service <service-id> --filter unread --json
+service-lassoctl operator queue --service <service-id> --json
+service-lassoctl operator audit --service <service-id> --action service.start --json
 service-lassoctl operator availability <service-id> --json
 service-lassoctl operator preview <service-id> <action-id> --json
 service-lassoctl operator execute <service-id> --plan-id <id> --idempotency-key <key> --confirmation-id <id> --confirmation-response "<phrase>" --expected-revision <revision> --confirm --json
@@ -119,9 +127,9 @@ contract](docs/core-compatibility.md).
 The CLI implements deterministic local configuration, non-destructive
 authoring scaffolds, Core status and discovery, and the operator/v2 lifecycle
 workflow (preview, confirmed execute, durable readback, cancel) against a real
-Core. It does not yet expose operator/v2 logs, forms, graph or inbox reads,
-service removal, a bounded `--wait`, or shared connection profiles with the TUI
-(see issues #92-#95). The portable Node 22 package and native SEA executables
+Core. It also exposes bounded operator/v2 logs, forms, graph, stack runtime,
+health samples and inbox/queue/audit reads. Service removal, a bounded `--wait`,
+and shared TUI profiles remain separate work (issues #92 and #95). The portable Node 22 package and native SEA executables
 for each platform are both published; see the [capability matrix](docs/capability-matrix.md)
 for the exact boundary.
 
@@ -191,3 +199,27 @@ zsh -n service-lassoctl-completion.zsh
 ### Core provider release manifest
 
 Root `service.json` is the source template for the on-demand `@cli` provider (platforms `win32-x64`, `linux-x64`, `linux-arm64`, `darwin-arm64`, `darwin-x64`). Like every Service Lasso template service, each stable and candidate release publishes a stamped `service.json` asset: `scripts/stamp-service-json.mjs` sets the release version and exact tag, concrete archive names and download URLs, each archive's SHA-256 and a `SHA256SUMS.txt` checksum reference; the manifest is itself listed in `SHA256SUMS.txt`. CI and the release workflows validate it with Core's `validateServiceManifest` (`scripts/validate-service-json.mjs`). Core installs the native SEA archive for its matching OS and architecture; there is no daemon lifecycle.
+
+
+### Bounded operator reads
+
+`operator logs` accepts `--stream combined|stdout|stderr|declared`, `--search`
+(up to 256 UTF-8 bytes), `--limit` (1–50, default 25) and `--cursor`.
+`operator graph` admits 1–10 groups per page. Inbox, queue and audit admit
+1–25 rows with `--limit` / `--cursor`; `--service` selects a service. Inbox
+`--filter` uses all/unread/updates/system/workflow/service/errors/hidden;
+queue uses all/open/acknowledged/deferred (default open), and audit uses
+all/success/failure/denied/skipped plus optional exact `--action`.
+
+`operator forms <id> config|setup|action|update|removal` only reads the public
+form; it never submits it. Current scalar config/metadata forms are validated,
+and unsupported future field/catalog schemas fail safely. `operator stack-runtime`
+accepts zero to 25 distinct service IDs; `operator health-samples` requires one
+to 25. A genuine empty sample window remains empty and does not trigger a probe.
+
+Every new read validates the closed envelope and DTO before printing. Raw
+responses are capped at 262144 bytes, reject invalid UTF-8/duplicate JSON keys,
+and enforce nesting, value, string and page limits. Commands return one page;
+follow an opaque cursor explicitly. Error output contains safe status metadata,
+never Core response bodies. These commands use operator/v2; unused v1 setup,
+health and dependency adapters were removed in #93.

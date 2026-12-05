@@ -86,7 +86,7 @@ jobs:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
         with:
           repository: service-lasso/service-lasso
-          ref: 1f6ca2126099fa14cce18ede0afeb98b802570ab
+          ref: b637eee9491b97f968c0c1d76e572b8a783632ba
           path: core
       - name: Build pinned Core runtime
         working-directory: core
@@ -96,14 +96,14 @@ jobs:
       - name: Run direct source-built CLI acceptance
         env:
           SERVICE_LASSO_CORE_DIR: ${{ github.workspace }}/core
-          SERVICE_LASSO_CORE_EXPECTED_REVISION: 1f6ca2126099fa14cce18ede0afeb98b802570ab
+          SERVICE_LASSO_CORE_EXPECTED_REVISION: b637eee9491b97f968c0c1d76e572b8a783632ba
         run: |
           npm run build
-          node --test tests/real-core-read-acceptance.test.js tests/real-core-durable-acceptance.test.js
+          node --test tests/real-core-read-acceptance.test.js tests/real-core-durable-acceptance.test.js tests/real-core-operator-reads.test.js
       - name: Run direct native CLI durable acceptance with Node absent from the child PATH
         env:
           SERVICE_LASSO_CORE_DIR: ${{ github.workspace }}/core
-          SERVICE_LASSO_CORE_EXPECTED_REVISION: 1f6ca2126099fa14cce18ede0afeb98b802570ab
+          SERVICE_LASSO_CORE_EXPECTED_REVISION: b637eee9491b97f968c0c1d76e572b8a783632ba
         run: |
           set -euo pipefail
           source_sha="$(git rev-parse HEAD)"
