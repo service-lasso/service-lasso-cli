@@ -7,6 +7,8 @@ import { CoreClient, LifecycleAction } from "./core-client.js";
 import { asCliError, CliError } from "./errors.js";
 import { createServiceScaffold, previewServiceScaffold } from "./scaffold.js";
 import { completionSource, supportedCompletionShells } from "./completion.js";
+import { resolveSharedProfile, type SharedProfileOptions } from "./connection-profile.js";
+import { operatorWaitSeconds, runConfirmedOperatorAction, waitForOperatorExecution } from "./operator-execution.js";
 
 interface Output {
   write(value: string): void;
@@ -21,7 +23,9 @@ function print(value: unknown, json: boolean, sink = output): void {
   else sink.write(`${JSON.stringify(value, null, 2)}\n`);
 }
 
-async function client(coreUrl?: string, connection?: string): Promise<CoreClient> {
+async function createCoreClient(coreUrl?: string, connection?: string, profileOptions: SharedProfileOptions = {}): Promise<CoreClient> {
+  const shared = await resolveSharedProfile({ ...profileOptions, coreUrl, connection });
+  if (shared) return new CoreClient(shared);
   const config = await loadConfig();
   return new CoreClient({
     baseUrl: resolveCoreUrl({ cliValue: coreUrl, connection, environment: process.env, config }),
@@ -34,13 +38,29 @@ function requireConfirmation(options: { confirm?: boolean }): void {
   if (!options.confirm) throw new CliError("confirmation_required", "This action changes a running Core instance. Re-run with --confirm after reviewing the target.");
 }
 
+async function printOperatorExecution(core: CoreClient, accepted: unknown, seconds: number | undefined, json: boolean): Promise<void> {
+  if (seconds === undefined) {
+    print(accepted, json);
+    return;
+  }
+  const result = await waitForOperatorExecution(accepted, (id, signal) => core.operatorV2Operation(id, signal), seconds);
+  print(result, json);
+  if (result.operation.outcome !== "succeeded" && result.operation.outcome !== "skipped") {
+    throw new CliError("operation_unsuccessful", `Core operation ended with ${result.operation.outcome}.`);
+  }
+}
+
 export function createProgram(): Command {
   const program = new Command();
+  const client = (coreUrl?: string, connection?: string) => createCoreClient(coreUrl, connection, program.opts<SharedProfileOptions>());
   program
     .name("service-lassoctl")
     .description("Automation-first service authoring and Service Lasso Core operations.")
     .version(process.env.SERVICE_LASSO_CANDIDATE_VERSION ?? "0.1.0")
     .option("--core-url <url>", "Service Lasso Core origin; overrides environment and saved config")
+    .option("--connections <file>", "read-only TUI connection profile JSON file")
+    .option("--profile <name>", "shared TUI profile name")
+    .option("--token-env <name>", "shared profile credential environment variable name")
     .option("--connection <name>", "saved Core connection; overrides environment and default connection")
     .showSuggestionAfterError();
 
@@ -116,6 +136,59 @@ export function createProgram(): Command {
     const { coreUrl, connection } = program.opts<{ coreUrl?: string; connection?: string }>();
     print(await (await client(coreUrl, connection)).operatorV2LifecycleAvailability(serviceId), Boolean(options.json));
   });
+  const readLimit = (value: string): number => {
+    if (!/^[1-9][0-9]*$/.test(value) || !Number.isSafeInteger(Number(value))) throw new CliError("invalid_operator_selection", "Limit must be a positive integer within the command's bound.");
+    return Number(value);
+  };
+  operator.command("logs").argument("<service-id>")
+    .option("--stream <stream>", "combined, stdout, stderr or declared", "combined")
+    .option("--search <text>", "bounded log search")
+    .option("--limit <rows>", "at most 50 rows", readLimit, 25).option("--cursor <cursor>", "opaque continuation cursor")
+    .option("--json", "print JSON").description("Read a bounded operator log page.")
+    .action(async (serviceId: string, options: { stream: string; search?: string; limit: number; cursor?: string; json?: boolean }) => {
+      const { coreUrl, connection } = program.opts<{ coreUrl?: string; connection?: string }>();
+      print(await (await client(coreUrl, connection)).operatorV2Logs(serviceId, options), Boolean(options.json));
+    });
+  operator.command("forms").argument("<service-id>").argument("<kind>", "config, setup, action, update or removal")
+    .option("--json", "print JSON").description("Read a typed operator form without submitting it.")
+    .action(async (serviceId: string, kind: string, options: { json?: boolean }) => {
+      if (!["config", "setup", "action", "update", "removal"].includes(kind)) throw new CliError("invalid_operator_selection", "Form kind must be config, setup, action, update or removal.");
+      const { coreUrl, connection } = program.opts<{ coreUrl?: string; connection?: string }>();
+      print(await (await client(coreUrl, connection)).operatorV2Form(serviceId, kind as import("./operator-read-contract.js").OperatorFormKind), Boolean(options.json));
+    });
+  operator.command("graph").option("--limit <groups>", "at most 10 graph groups", readLimit, 10)
+    .option("--cursor <cursor>", "opaque continuation cursor").option("--json", "print JSON")
+    .description("Read bounded dependency graph groups.")
+    .action(async (options: { limit: number; cursor?: string; json?: boolean }) => {
+      const { coreUrl, connection } = program.opts<{ coreUrl?: string; connection?: string }>();
+      print(await (await client(coreUrl, connection)).operatorV2Graph(options), Boolean(options.json));
+    });
+  operator.command("stack-runtime").argument("[service-ids...]", "at most 25 distinct service IDs")
+    .option("--json", "print JSON").description("Read workspace runtime and selected-service observations.")
+    .action(async (serviceIds: string[], options: { json?: boolean }) => {
+      const { coreUrl, connection } = program.opts<{ coreUrl?: string; connection?: string }>();
+      print(await (await client(coreUrl, connection)).operatorV2StackRuntime(serviceIds), Boolean(options.json));
+    });
+  operator.command("health-samples").argument("<service-ids...>", "1 to 25 distinct service IDs")
+    .option("--json", "print JSON").description("Read the retained 15-minute HTTP check observations.")
+    .action(async (serviceIds: string[], options: { json?: boolean }) => {
+      const { coreUrl, connection } = program.opts<{ coreUrl?: string; connection?: string }>();
+      print(await (await client(coreUrl, connection)).operatorV2HealthSamples(serviceIds), Boolean(options.json));
+    });
+  for (const kind of ["inbox", "queue", "audit"] as const) {
+    const command = operator.command(kind).option("--service <id>", "select one service")
+      .option("--filter <filter>", kind === "inbox" ? "all, unread, updates, system, workflow, service, errors or hidden" : kind === "queue" ? "all, open, acknowledged or deferred" : "all, success, failure, denied or skipped", kind === "queue" ? "open" : "all")
+      .option("--limit <rows>", "at most 25 rows", readLimit, 25).option("--cursor <cursor>", "opaque continuation cursor")
+      .option("--json", "print JSON").description(`Read a bounded operator ${kind} metadata page.`);
+    if (kind === "audit") command.option("--action <name>", "select an exact audit action");
+    command.action(async (options: { service?: string; filter: string; limit: number; cursor?: string; action?: string; json?: boolean }) => {
+      const { coreUrl, connection } = program.opts<{ coreUrl?: string; connection?: string }>();
+      const core = await client(coreUrl, connection);
+      const selection = { ...options, serviceId: options.service };
+      const page = kind === "inbox" ? await core.operatorV2Inbox(selection) : kind === "queue" ? await core.operatorV2Queue(selection) : await core.operatorV2Audit(selection);
+      print(page, Boolean(options.json));
+    });
+  }
   operator.command("preview").argument("<service-id>").argument("<action-id>")
     .option("--definition-revision <revision>", "definition revision override")
     .option("--expected-revision <revision>", "expected revision override")
@@ -142,18 +215,39 @@ export function createProgram(): Command {
     .requiredOption("--confirmation-response <phrase>", "server-issued confirmation phrase")
     .requiredOption("--expected-revision <revision>", "expected revision")
     .option("--confirm", "confirm this mutation")
+    .option("--wait", "wait for terminal operation readback")
+    .option("--timeout <seconds>", "maximum wait in seconds, requires --wait")
     .option("--json", "print JSON")
     .description("Execute an operator/v2 lifecycle action.")
-    .action(async (serviceId: string, options: { planId: string; idempotencyKey: string; confirmationId: string; confirmationResponse: string; expectedRevision: string; confirm?: boolean; json?: boolean }) => {
+    .action(async (serviceId: string, options: { planId: string; idempotencyKey: string; confirmationId: string; confirmationResponse: string; expectedRevision: string; confirm?: boolean; wait?: boolean; timeout?: string; json?: boolean }) => {
       requireConfirmation(options);
+      const seconds = operatorWaitSeconds(options.wait, options.timeout);
       const { coreUrl, connection } = program.opts<{ coreUrl?: string; connection?: string }>();
-      print(await (await client(coreUrl, connection)).operatorV2Execute(serviceId, {
+      const core = await client(coreUrl, connection);
+      const accepted = await core.operatorV2Execute(serviceId, {
         planId: options.planId,
         idempotencyKey: options.idempotencyKey,
         confirmationId: options.confirmationId,
         confirmationResponse: options.confirmationResponse,
         expectedRevision: options.expectedRevision,
-      }), Boolean(options.json));
+      });
+      await printOperatorExecution(core, accepted, seconds, Boolean(options.json));
+    });
+  operator.command("run").argument("<service-id>").argument("<action-id>")
+    .option("--confirm", "confirm this mutation")
+    .option("--wait", "wait for terminal operation readback")
+    .option("--timeout <seconds>", "maximum wait in seconds, requires --wait")
+    .option("--json", "print JSON")
+    .description("Preview and execute a confirmed operator/v2 action without prompting.")
+    .action(async (serviceId: string, actionId: string, options: { confirm?: boolean; wait?: boolean; timeout?: string; json?: boolean }) => {
+      requireConfirmation(options);
+      const seconds = operatorWaitSeconds(options.wait, options.timeout);
+      const { coreUrl, connection } = program.opts<{ coreUrl?: string; connection?: string }>();
+      const core = await client(coreUrl, connection);
+      const accepted = await runConfirmedOperatorAction(core, serviceId, actionId, (target, action) => {
+        process.stderr.write(`Core confirmation authorized for ${action} on ${target}.\n`);
+      });
+      await printOperatorExecution(core, accepted, seconds, Boolean(options.json));
     });
   operator.command("operation").argument("<operation-id>").option("--json", "print JSON").description("Read an operator/v2 durable operation.").action(async (operationId: string, options: { json?: boolean }) => {
     const { coreUrl, connection } = program.opts<{ coreUrl?: string; connection?: string }>();

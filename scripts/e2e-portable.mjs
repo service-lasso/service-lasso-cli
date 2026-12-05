@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { cp, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { stampPortableVersion } from './portable-version.mjs';
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const save = (path, value) => writeFile(path, JSON.stringify(value, null, 2) + '\n', { mode: 0o600 });
 export async function npmTool(environment) {
@@ -39,14 +40,12 @@ export async function preparePortable({ build, output, root, revision, environme
   await createDirectory(stage); await createDirectory(archives);
   await cp(join(build, 'dist'), join(stage, 'dist'), { recursive: true });
   await cp(join(root, 'README.md'), join(stage, 'README.md'));
-  await save(join(stage, 'package.json'), { name: manifest.name, version, private: true, license: manifest.license, description: manifest.description, type: 'module', bin: manifest.bin, engines: manifest.engines, dependencies: { commander: '15.0.0' }, files: ['dist', 'README.md'] });
-  const entry = join(stage, 'dist/index.js'), compiled = await readFile(entry, 'utf8');
-  const marker = `.version(process.env.SERVICE_LASSO_CANDIDATE_VERSION ?? "${manifest.version}")`;
-  if (compiled.split(marker).length !== 2) throw new Error('Portable version transform requires exactly one source marker.');
-  await writeFile(entry, compiled.replace(marker, `.version("${version}")`), { mode: 0o600 });
+  await save(join(stage, 'package.json'), { name: manifest.name, version: manifest.version, private: true, license: manifest.license, description: manifest.description, type: 'module', bin: manifest.bin, engines: manifest.engines, dependencies: { commander: '15.0.0' }, files: ['dist', 'README.md'] });
+  await stampPortableVersion(stage, version);
+  const entry = join(stage, 'dist/index.js');
   const packed = JSON.parse(await npmRun(tool, ['pack', '--ignore-scripts', '--json', '--pack-destination', archives], stage, environment, execute, join(output, 'portable-pack.log'), writeEvidence));
   if (!Array.isArray(packed) || packed.length !== 1 || basename(packed[0].filename ?? '') !== packed[0].filename || !packed[0].filename.endsWith('.tgz')) throw new Error('Portable pack must produce exactly one local archive.');
-  const expectedFiles = ['README.md', 'package.json', ...['index', 'config', 'errors', 'core-client', 'scaffold', 'template', 'completion'].map(name => `dist/${name}.js`)].sort();
+  const expectedFiles = ['README.md', 'package.json', ...['index', 'config', 'errors', 'core-client', 'operator-read-contract', 'scaffold', 'template', 'completion', 'connection-profile', 'operator-execution'].map(name => `dist/${name}.js`)].sort();
   if (JSON.stringify(packed[0].files?.map(file => file.path).sort()) !== JSON.stringify(expectedFiles)) throw new Error('Portable archive inventory contains missing or unexpected files.');
   const archive = join(archives, packed[0].filename), sha256 = hash(await readFile(archive));
   await installPortable({ archive, expectedHash: sha256, consumer, environment, execute, tool, log: join(output, 'portable-install.log'), createDirectory, writeEvidence });

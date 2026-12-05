@@ -1,5 +1,13 @@
 # CLI capability matrix
 
+Compared with the TUI and Service Admin: [service-lasso-tui `docs/parity-matrix.md`](https://github.com/service-lasso/service-lasso-tui/blob/develop/docs/parity-matrix.md). Released baseline: GA `2026.12.4-5ecd827`.
+
+The #92–#95 checkpoint below describes current `develop`
+`d49b201d0491a1353496c30ed9bffc638fe0228c`, whose exact
+[develop CI](https://github.com/service-lasso/service-lasso-cli/actions/runs/47543172378)
+passed. These changes are verified development source and portable consumer
+behavior; they are not claimed as features of that previous GA tag or a new release.
+
 This matrix binds issue [#1](https://github.com/service-lasso/service-lasso-cli/issues/1)
 to the active `SPEC-CLI-FOUNDATION` slice. "Implemented" means covered by this
 repository's focused tests, not a release or a claim that a remote runtime has
@@ -16,7 +24,7 @@ Issue [#20](https://github.com/service-lasso/service-lasso-cli/issues/20) record
 | Argument validation | Commander-required options plus application validation for origins, IDs and released-service references. | Implemented foundation |
 | Stable JSON, stdout/stderr, exit codes | `--json` exists on current commands; application writes results to stdout and `CliError` diagnostics to stderr. The complete taxonomy and every required workflow test are incomplete. | Partial; Issue #1 automation contract |
 | Shell completion | Issue [#24](https://github.com/service-lasso/service-lasso-cli/issues/24) provides deterministic PowerShell, bash and zsh completion generated from the declared Commander tree. It emits only command and option names; it does not query Core, config, filesystem state, credentials or service identifiers. | Implemented; bounded Issue #1 automation/documentation acceptance |
-| Portable Node archive | The release workflows package `dist`, `package.json`, and README for a Node 22 consumer. | Implemented; shipped alongside the native binaries |
+| Portable Node archive | The release workflows package `dist`, `package.json`, and README for a Node 22 consumer. #94 now stamps manifest and executable with the same release identity as native artifacts and smokes the extracted stable tarball before publication. | Implemented; #94 verified on current develop; previous GA remains the released baseline |
 | Native Windows/Linux/macOS binary | Node 22.23.2 SEA (`esbuild` bundle + `postject`, ad-hoc signed on macOS) built on matching runners for Windows x64, Linux x64/arm64 and macOS arm64/x64; each executable is smoke-tested with Node absent from `PATH`, and Linux also runs it against source-built Core. | Implemented; shipped in stable and candidate releases |
 | Shared API-client opportunity with TUI | `CoreClient` is separate from parsing and accepts injected fetch. The authoritative sharing boundary is the versioned Core HTTP contract; a shared TypeScript package is possible only after TUI contract alignment. | Deferred architecture decision |
 
@@ -24,17 +32,19 @@ Issue [#20](https://github.com/service-lasso/service-lasso-cli/issues/20) record
 | --- | --- | --- |
 | Configured Core origin and token | Implemented | `--core-url` > `SERVICE_LASSO_CORE_URL` > `--connection` / `SERVICE_LASSO_CONNECTION` / saved default > legacy saved config > local default. Saved connections contain only origins; `SERVICE_LASSO_CORE_TOKEN` is environment-only, never saved or printed, and may travel only over HTTPS or loopback HTTP. |
 | Read Core health, identity and capabilities | Implemented | `GET /api/health`, `GET /api/runtime/instance`, and `GET /api/runtime/capabilities`; JSON-only response and safe HTTP-status errors. |
-| List services | Implemented | `GET /api/services`; safe, read-only discovery. |
-| Start, stop, restart | Implemented foundation | `POST /api/services/{id}/{action}` only after local `--confirm`; server-side permission and confirmation contracts remain authoritative. |
+| List services | Implemented | `GET /api/operator/v2/services`; safe, read-only discovery. |
+| Start, stop, restart, install, configure | Implemented | Through operator/v2 only: `operator availability`, `operator preview`, `operator execute --confirm`, then `operator operation` for readback. There is no direct `POST /api/services/{id}/{action}` command. [#92](https://github.com/service-lasso/service-lasso-cli/issues/92) adds bounded `operator execute … --confirm --wait [--timeout <seconds>]` and `operator run <service-id> <action-id> --confirm [--wait] [--timeout <seconds>]`, using only Core-issued preview/confirmation values. Both actual Core durable acceptance tests passed on the checkpoint. |
 | Local authoring scaffold | Implemented accepted-bundle path; current qualification blocked | `service init --template-root` verifies an immutable candidate tag, archive/contract hashes, full inventory bytes/modes, provenance and catalog identity before materializing an absent caller-selected destination; `--dry-run` lists it without writes. The default current-template gate is source-only `1.0.0-dev` at `bdeb24b84f97e702372ccbcba0794ce30888ad53`, so it refuses default output and blocks direct generated-project/Core evidence until the owner publishes an accepted tuple. |
+| Shared TUI connection profiles | Implemented; #95 actual two-client contract verified on current develop | Read-only metadata JSON selected by `--connections` / `SERVICE_LASSO_CONNECTIONS_CONFIG`; `--profile` / `SERVICE_LASSO_API_PROFILE` / `defaultProfile` choose the profile. `--token-env` / `SERVICE_LASSO_API_TOKEN_ENV` / profile `tokenEnv` select an environment-only credential (fallback `SERVICE_LASSO_API_TOKEN`, including literal dot/dash names); no token values are stored in JSON. Preserve local-admin versus OAuth identity, URL prefixes, remote HTTPS/OAuth/read admission and redirect refusal; legacy CLI connections remain separate. Actual CLI and original TUI resolver/client selected the same Core from one unchanged file. |
 | Authentication and named connections | Partial | Named local and remote origin profiles are implemented. Released-service registration uses `SERVICE_LASSO_CLI_LOCAL_ADMIN_TOKEN` only as `x-service-lasso-admin-token`, requires HTTPS outside loopback, and never stores or prints it. Core identity-provider profile contracts remain required. |
 | Authenticated operator read acceptance | Fixture-contract verified | The compiled CLI reads health, identity, capabilities, and services from an explicit loopback Core-shaped HTTP fixture using only `SERVICE_LASSO_CORE_TOKEN`. Success and rejected-credential paths prove stable, secret-safe CLI behavior. This does not prove a live supported Core, remote identity-provider authentication, or GA readiness. |
 | Direct local Core read acceptance | Implemented for pinned Core `develop` | Issue #16 runs source-built compiled `service-lassoctl` against source-built Core `d9e2ae799244317940c862fe1261dfd22b7bdda1`, a temporary service registry and a loopback port selected by Core. It directly proves the local read path for `instance inspect --json` and `service list --json` with an enabled, autostart-eligible service while Core startup is suppressed. It has bounded startup and visible cleanup failures. This is distinct from checksum-bound CLI candidate distribution evidence; it creates no durable runtime, token, registration, install, start, stop, restart, release or GA evidence. |
 | Released-service registration and readback | Implemented contract slice | `service register` sends only allowlisted repo/tag/full commit/manifest SHA-256/idempotency key plus server confirmation to Core `POST /api/runtime/actions/importService`; `service operation` reads the actor-scoped durable operation. Core owns allowlisting, provenance, duplicate/conflict semantics, permission, audit and durable state. |
 | Validate, transfer and install | Planned | Caller-local paths, staged bytes, remote acquisition, install/setup and lifecycle are outside the released-service registration route; no shared-path assumption is made. |
-| Durable operation wait/reconcile | Partial | The registration operation can be read by id after a timeout or disconnect. Bounded waits, cancellation and lifecycle operation reconciliation remain planned. |
-| Durable external lifecycle operations | Issue #22 in review | CI `36780507321` passed the four-test Ubuntu direct source-built Core job at exact CLI `af6eae418b1076345da1a67d83c5c0ad24f985cc` against merged Core `d6dc5558307f13c654194ddc944e3be40c940675` (tree-equal to reviewed `454d1590698a36194847755a4aabc4a59d6c5ec4`). It covers the durable journey/pin and read journey/pin. The fixed 10-second Windows local attempt is incomplete; terminal receipt and cleanup are unobserved. Packaged-Core, release, deployment, and independent qualification remain open. |
-| Remove, inbox/history and logs | Planned | Requires the owning Core API and data-access contracts. |
+| Durable operation readback and cancel | Implemented; bounded wait verified on current develop | `operator operation <id>` reads and `operator cancel <id> --confirm` cancels when advertised (real-Core `tests/real-core-durable-acceptance.test.js`; GA smoke saw `too_late`). [#92](https://github.com/service-lasso/service-lasso-cli/issues/92) waits on the accepted operation ID only; `--timeout` requires `--wait`, bounds polling, and unsuccessful or timed-out outcomes return nonzero. |
+| Durable external lifecycle operations | Implemented | Issue #22, delivered and exercised against real Core in CI and the GA smoke (preview, confirmed execute, idempotent replay, readback, cancel). |
+| Operator read parity | Implemented; #93 actual-Core verified on current develop | Bounded closed logs, config/setup/action/update/removal form reads, graph, stack-runtime, health-samples and inbox/queue/audit. New readers consume only operator/v2, validate exact DTOs before output, and never submit a mutation. Actual compiled CLI proof pins Core `b637eee9491b97f968c0c1d76e572b8a783632ba` and passed with the checkpoint; source fixtures are not native/release qualification. |
+| Removal execution and remaining history/meta/variables/endpoints commands | Follow-on under #1 | Removal needs Core #1543; reading the removal form does not execute removal. #93 does not add these other command surfaces. |
 | Checksum-bound CLI candidate distribution | Implemented | A manual workflow dispatch from `develop` produces an exact-version Node 22 package archive, immutable candidate record, and SHA-256 manifest. The archive is smoke-tested by clean consumers on Windows, Linux, and macOS. |
 | Shell completion | Implemented | Issue #24 provides deterministic static-safe PowerShell, bash and zsh source derived from declared Commander commands/options. PowerShell applies ordinal literal-prefix filtering, including for wildcard and punctuation input; bash and zsh retain their literal-prefix checks. Its zsh bootstrap uses `compinit -i -D`, preserving insecure-path denial and suppressing `.zcompdump` writes; `-D` may still read an existing dump. The supported shell set is intentionally limited to PowerShell, bash and zsh; a Fish-completion review observation is out of Issue #24 scope, not a runtime claim. It is separate from native binaries, distribution and full Issue #1 completion. |
 | Standalone binaries | Implemented | Native archives per platform with `provenance.json`, checksummed in `SHA256SUMS.txt`. |
@@ -50,3 +60,19 @@ Issue [#20](https://github.com/service-lasso/service-lasso-cli/issues/20) record
   permissions, or server-issued confirmation requirements.
 - Core #1541 / PR #1545 is a retained wrong-repository attempt, superseded by
   CLI Issue #22. Core #1538, #1542, #1543 and #1544 remain dependencies.
+
+
+## #93 evidence and limits
+
+`tests/operator-read-client.test.js` covers every new typed reader, exact routes,
+source identity, invalid/extra fields, page bounds, duplicate JSON keys, malformed
+UTF-8, oversized stream cancellation and safe permission/transport failures.
+`tests/operator-read-commands.test.js` executes compiled commands and checks flags,
+GET-only behavior and empty stdout on rejection. `tests/real-core-operator-reads.test.js`
+is separately selected with `SERVICE_LASSO_CORE_DIR` and its exact expected SHA;
+it verifies all read commands against actual Core stores and checks the original
+manifest is unchanged. Health samples truthfully show a not-configured empty
+window in that fixture; unit tests cover positive recorded sample DTOs.
+The required Direct real-Core reads CI lane pins Core b637eee9 and retains its
+existing read/durable/native assertions alongside the new read-command proof.
+The independent manifest-validator pin and other native/portable gates are preserved.

@@ -16,3 +16,14 @@ semantics, authorization, confirmation, or operation storage. Core keeps its own
 Distribution is a plain Node 22 single-executable (SEA) binary per platform
 (Windows x64, Linux x64/arm64, macOS arm64/x64) plus a portable Node 22
 package, built, smoke-tested, checksummed and published by GitHub Actions.
+
+
+Development #93 / CLI-93-1..5 adds closed, bounded operator/v2 reads against exact Core b637eee9, retaining existing connection/entrypoint behavior and GET-only semantics.
+CLI #94 binds the stable portable package version and executable output to the
+same release identity used for native artifacts. The publisher smokes the
+extracted portable tarball before publication.
+
+CLI #95 / SPEC-CLI-SHARED-PROFILE shares the existing TUI metadata-only connection
+file read-only, preserving environment-only credentials and explicit auth identity.
+CLI #92 provides bounded waits and a confirmed one-step operator flow using
+Core preview and durable readback authority.

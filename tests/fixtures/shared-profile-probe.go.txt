@@ -1,0 +1,18 @@
+// Ordinary shared-profile contract probe; no clean TUI binary qualification.
+package main
+
+import (
+    "context"
+    "encoding/json"
+    "os"
+    "fmt"
+    "github.com/service-lasso/service-lasso-tui/internal/api"
+)
+
+func main() {
+    manager, client, err := api.ResolveOperatorConnections(api.ConnectionOptions{ConfigPath: os.Args[1], Profile: os.Args[2]})
+    if err != nil { os.Exit(2) }
+    page, err := client.OperatorServices(context.Background(), nil, "all")
+    if err != nil { fmt.Fprintln(os.Stderr, err); os.Exit(3) }
+    if err := json.NewEncoder(os.Stdout).Encode(struct{ Profile string `json:"profile"`; Rows []api.OperatorService `json:"rows"` }{manager.Current(), page.Rows}); err != nil { os.Exit(4) }
+}
