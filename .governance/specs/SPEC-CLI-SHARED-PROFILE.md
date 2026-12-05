@@ -24,3 +24,8 @@ release, publication or deployment claim follows.
 CLI95-ARTIFACT: Integrated portable profile qualification retains its staged-to-
 installed entry digest guard after #94 version stamping. Restore the staged
 entry path binding only; do not remove or relax any installed-byte comparison.
+
+CLI95-ENV-NAME: Match the TUI literal environment-name lookup, including dot
+and dash names. Require a nonempty name of at most 128 UTF-8 bytes without NUL
+or equals. Credentials remain nonempty environment-only strings without whitespace.
+Prove a shared literal name with both actual clients against the same Core.

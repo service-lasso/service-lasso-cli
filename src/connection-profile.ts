@@ -92,8 +92,8 @@ export async function resolveSharedProfile(options: SharedProfileOptions, env: N
   const mode = profile.authMode || "local-admin";
   const baseUrl = admitProfileUrl(first(options.coreUrl, env.SERVICE_LASSO_API_URL, profile.url) ?? "http://127.0.0.1:17883", mode, profile.scopes ?? []);
   const tokenEnv = first(options.tokenEnv, env.SERVICE_LASSO_API_TOKEN_ENV, profile.tokenEnv) ?? "SERVICE_LASSO_API_TOKEN";
-  if (!/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(tokenEnv)) invalid();
+  if (!tokenEnv || Buffer.byteLength(tokenEnv) > 128 || /[\0=]/.test(tokenEnv)) invalid();
   const token = env[tokenEnv];
-  if (!token || /\s/.test(token)) throw new CliError("invalid_profile_token", "The shared profile requires a valid credential in its named environment variable.");
+  if (typeof token !== "string" || !token || /\s/.test(token)) throw new CliError("invalid_profile_token", "The shared profile requires a valid credential in its named environment variable.");
   return { baseUrl, token, authMode: mode, scopes: profile.scopes ?? [] };
 }

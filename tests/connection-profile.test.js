@@ -113,3 +113,25 @@ test('shared default and IPv4-mapped loopback match TUI admission without wideni
     });
   }
 });
+
+
+test('literal TUI environment names stay environment-only and reject OS-invalid names', async () => {
+  for (const name of ['PROFILE.secret-value', '1PROFILE', 'PROFILE space']) {
+    await fixture({ profiles: { default: { url: 'http://localhost', tokenEnv: name } } }, async file => {
+      const resolved = await resolveSharedProfile({ connections: file }, { [name]: 'env-only-value' });
+      assert.equal(resolved.token, 'env-only-value');
+    });
+  }
+  for (const name of ['BAD=NAME', 'BAD\0NAME', 'é'.repeat(65)]) {
+    await fixture(profile(), async file => {
+      let read = false;
+      const env = {};
+      Object.defineProperty(env, name, { get() { read = true; return 'env-only-value'; } });
+      await assert.rejects(resolveSharedProfile({ connections: file, tokenEnv: name }, env), { code: 'invalid_connection_profile' });
+      assert.equal(read, false);
+    });
+  }
+  await fixture(profile(), async file => {
+    await assert.rejects(resolveSharedProfile({ connections: file, tokenEnv: '__proto__' }, {}), { code: 'invalid_profile_token' });
+  });
+});
