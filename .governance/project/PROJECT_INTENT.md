@@ -19,3 +19,6 @@ package, built, smoke-tested, checksummed and published by GitHub Actions.
 
 
 Development #93 / CLI-93-1..5 adds closed, bounded operator/v2 reads against exact Core b637eee9, retaining existing connection/entrypoint behavior and GET-only semantics.
+CLI #94 binds the stable portable package version and executable output to the
+same release identity used for native artifacts. The publisher smokes the
+extracted portable tarball before publication.

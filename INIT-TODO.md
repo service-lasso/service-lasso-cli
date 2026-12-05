@@ -12,3 +12,4 @@
 - [ ] Authenticated remote connections, transfer/install and remaining Issue #1 workflows.
 
 - [ ] #93 / CLI-93-1..5: bounded closed operator/v2 read commands, unused v1 reader removal, real pinned-Core acceptance and normal reviewed develop delivery.
+- [x] CLI #94 stamp and smoke the stable portable version (SPEC-CLI-PORTABLE-E2E).
