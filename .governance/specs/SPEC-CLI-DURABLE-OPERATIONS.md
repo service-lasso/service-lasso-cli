@@ -31,3 +31,17 @@ runtime.
 ## Dependencies and non-goals
 
 Core #1538 cancellation transport, #1542 update, #1543 removal and #1544 inbox remain external tracked dependencies. Existing released-reference registration is separate. Core #1541 / PR #1545 is retained as a wrong-repository, superseded attempt and is not source input for this implementation.
+
+## Bounded waits and one-step execution (#92)
+
+`operator execute --wait` polls only the accepted operation ID. The deadline
+bounds each poll and the inter-poll interval. `--timeout` specifies seconds
+and requires `--wait`. Success returns the terminal readback; failure,
+cancellation, unknown outcome and timeout produce nonzero exit codes.
+
+`operator run <service-id> <action-id> --confirm` uses Core availability and
+the server-issued preview and confirmation. It executes once with a fresh
+opaque idempotency key and does not prompt or expose credentials or confirmation
+material. It supports the same bounded wait. Core remains the authority for
+confirmation, revisions and operation outcome. Prove explicit confirmation,
+owned operation readbacks and stable errors with actual Core and focused tests.

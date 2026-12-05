@@ -8,6 +8,7 @@ import { asCliError, CliError } from "./errors.js";
 import { createServiceScaffold, previewServiceScaffold } from "./scaffold.js";
 import { completionSource, supportedCompletionShells } from "./completion.js";
 import { resolveSharedProfile, type SharedProfileOptions } from "./connection-profile.js";
+import { operatorWaitSeconds, runConfirmedOperatorAction, waitForOperatorExecution } from "./operator-execution.js";
 
 interface Output {
   write(value: string): void;
@@ -35,6 +36,18 @@ async function createCoreClient(coreUrl?: string, connection?: string, profileOp
 
 function requireConfirmation(options: { confirm?: boolean }): void {
   if (!options.confirm) throw new CliError("confirmation_required", "This action changes a running Core instance. Re-run with --confirm after reviewing the target.");
+}
+
+async function printOperatorExecution(core: CoreClient, accepted: unknown, seconds: number | undefined, json: boolean): Promise<void> {
+  if (seconds === undefined) {
+    print(accepted, json);
+    return;
+  }
+  const result = await waitForOperatorExecution(accepted, (id, signal) => core.operatorV2Operation(id, signal), seconds);
+  print(result, json);
+  if (result.operation.outcome !== "succeeded" && result.operation.outcome !== "skipped") {
+    throw new CliError("operation_unsuccessful", `Core operation ended with ${result.operation.outcome}.`);
+  }
 }
 
 export function createProgram(): Command {
@@ -149,18 +162,39 @@ export function createProgram(): Command {
     .requiredOption("--confirmation-response <phrase>", "server-issued confirmation phrase")
     .requiredOption("--expected-revision <revision>", "expected revision")
     .option("--confirm", "confirm this mutation")
+    .option("--wait", "wait for terminal operation readback")
+    .option("--timeout <seconds>", "maximum wait in seconds, requires --wait")
     .option("--json", "print JSON")
     .description("Execute an operator/v2 lifecycle action.")
-    .action(async (serviceId: string, options: { planId: string; idempotencyKey: string; confirmationId: string; confirmationResponse: string; expectedRevision: string; confirm?: boolean; json?: boolean }) => {
+    .action(async (serviceId: string, options: { planId: string; idempotencyKey: string; confirmationId: string; confirmationResponse: string; expectedRevision: string; confirm?: boolean; wait?: boolean; timeout?: string; json?: boolean }) => {
       requireConfirmation(options);
+      const seconds = operatorWaitSeconds(options.wait, options.timeout);
       const { coreUrl, connection } = program.opts<{ coreUrl?: string; connection?: string }>();
-      print(await (await client(coreUrl, connection)).operatorV2Execute(serviceId, {
+      const core = await client(coreUrl, connection);
+      const accepted = await core.operatorV2Execute(serviceId, {
         planId: options.planId,
         idempotencyKey: options.idempotencyKey,
         confirmationId: options.confirmationId,
         confirmationResponse: options.confirmationResponse,
         expectedRevision: options.expectedRevision,
-      }), Boolean(options.json));
+      });
+      await printOperatorExecution(core, accepted, seconds, Boolean(options.json));
+    });
+  operator.command("run").argument("<service-id>").argument("<action-id>")
+    .option("--confirm", "confirm this mutation")
+    .option("--wait", "wait for terminal operation readback")
+    .option("--timeout <seconds>", "maximum wait in seconds, requires --wait")
+    .option("--json", "print JSON")
+    .description("Preview and execute a confirmed operator/v2 action without prompting.")
+    .action(async (serviceId: string, actionId: string, options: { confirm?: boolean; wait?: boolean; timeout?: string; json?: boolean }) => {
+      requireConfirmation(options);
+      const seconds = operatorWaitSeconds(options.wait, options.timeout);
+      const { coreUrl, connection } = program.opts<{ coreUrl?: string; connection?: string }>();
+      const core = await client(coreUrl, connection);
+      const accepted = await runConfirmedOperatorAction(core, serviceId, actionId, (target, action) => {
+        process.stderr.write(`Core confirmation authorized for ${action} on ${target}.\n`);
+      });
+      await printOperatorExecution(core, accepted, seconds, Boolean(options.json));
     });
   operator.command("operation").argument("<operation-id>").option("--json", "print JSON").description("Read an operator/v2 durable operation.").action(async (operationId: string, options: { json?: boolean }) => {
     const { coreUrl, connection } = program.opts<{ coreUrl?: string; connection?: string }>();

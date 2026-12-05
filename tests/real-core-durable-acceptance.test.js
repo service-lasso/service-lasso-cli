@@ -183,9 +183,12 @@ test("compiled external CLI exercises merged actual Core durable lifecycle contr
       "--expected-revision", acceptedPlan.expectedRevision,
       "--confirm", "--json",
     ];
-    const execute = await run(executeArgs, environment);
+    const execute = await run([...executeArgs, "--wait", "--timeout", "10"], environment);
     assert.equal(execute.code, 0, execute.stderr);
-    const operationId = JSON.parse(execute.stdout).operation.operationId;
+    const waited = JSON.parse(execute.stdout).operation;
+    assert.equal(waited.status, "succeeded");
+    assert.equal(waited.outcome, "succeeded");
+    const operationId = waited.operationId;
     let readback;
     for (let attempt = 0; attempt < 100; attempt += 1) {
       const inspected = await run(["operator", "operation", operationId, "--json"], environment);
@@ -211,19 +214,15 @@ test("compiled external CLI exercises merged actual Core durable lifecycle contr
       }
       return record;
     };
-    const stopPlan = await json(["operator", "preview", "durable-cli-service", "service_stop", "--json"]);
-    assert.equal(stopPlan.actionId, "service_stop");
+    const refusedRun = await run(["operator", "run", "durable-cli-service", "service_stop", "--wait", "--json"], environment);
+    assert.equal(refusedRun.code, 1);
+    assert.match(refusedRun.stderr, /confirmation_required/);
     const stopped = await json([
-      "operator", "execute", "durable-cli-service",
-      "--plan-id", stopPlan.planId,
-      "--idempotency-key", "cli-durable-stop-key-0001",
-      "--confirmation-id", stopPlan.confirmation.id,
-      "--confirmation-response", stopPlan.confirmation.phraseKey,
-      "--expected-revision", stopPlan.expectedRevision,
-      "--confirm", "--json",
+      "operator", "run", "durable-cli-service", "service_stop", "--confirm", "--wait", "--timeout", "10", "--json",
     ]);
-    const stopReadback = await settle(stopped.operation.operationId);
-    assert.equal(stopReadback.operation.status, "succeeded");
+    assert.equal(stopped.operation.status, "succeeded");
+    assert.equal(stopped.operation.actionId, "service_stop");
+    assert.equal((await settle(stopped.operation.operationId)).operation.outcome, "succeeded");
     assert.equal(await readFile(path.join(servicesRoot, "durable-unrelated-service", "service.json"), "utf8"), unrelatedManifest);
   } finally {
     await server?.stop().catch(() => undefined);
