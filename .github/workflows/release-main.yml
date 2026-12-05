@@ -56,10 +56,26 @@ jobs:
           cache: npm
       - run: npm ci && npm run build
       - name: Assemble portable Node 22 archive
+        env:
+          RELEASE_VERSION: ${{ needs.identity.outputs.version }}
         run: |
           set -euo pipefail
+          stage="$(mktemp -d "$RUNNER_TEMP/cli-portable-stage.XXXXXXXX")"
+          cp -R dist "$stage/"
+          cp package.json README.md "$stage/"
+          node scripts/portable-version.mjs "$stage" "$RELEASE_VERSION"
           mkdir -p dist-portable
-          tar -czf dist-portable/service-lasso-cli-node22.tar.gz dist package.json README.md
+          tar -czf dist-portable/service-lasso-cli-node22.tar.gz -C "$stage" dist package.json README.md
+      - name: Smoke the extracted portable CLI version
+        env:
+          RELEASE_VERSION: ${{ needs.identity.outputs.version }}
+        run: |
+          set -euo pipefail
+          consumer="$(mktemp -d "$RUNNER_TEMP/cli-portable-consumer.XXXXXXXX")"
+          tar -xzf dist-portable/service-lasso-cli-node22.tar.gz -C "$consumer"
+          npm --prefix "$consumer" install --omit=dev --ignore-scripts --no-audit --no-fund
+          test "$(node -p "require(process.argv[1]).version" "$consumer/package.json")" = "$RELEASE_VERSION"
+          test "$(node "$consumer/dist/index.js" --version)" = "$RELEASE_VERSION"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: portable

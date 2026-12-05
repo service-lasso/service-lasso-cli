@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { access, cp, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
+import { stampPortableVersion } from "./portable-version.mjs";
 
 function option(name) {
   const index = process.argv.indexOf(name);
@@ -25,17 +26,10 @@ await rm(output, { recursive: true, force: true });
 await mkdir(staging, { recursive: true });
 await cp(join(root, "dist"), join(staging, "dist"), { recursive: true });
 await cp(join(root, "README.md"), join(staging, "README.md"));
+await cp(join(root, "package.json"), join(staging, "package.json"));
+await stampPortableVersion(staging, version);
 
-const manifest = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
-const sourceVersion = manifest.version;
-manifest.version = version;
-await writeFile(join(staging, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
-
-const implementation = join(staging, "dist", "index.js");
-const implementationSource = await readFile(implementation, "utf8");
-const versionCall = `.version(process.env.SERVICE_LASSO_CANDIDATE_VERSION ?? "${sourceVersion}")`;
-if (!implementationSource.includes(versionCall)) throw new Error("CLI implementation version marker was not found.");
-await writeFile(implementation, implementationSource.replace(versionCall, `.version("${version}")`));
+const manifest = JSON.parse(await readFile(join(staging, "package.json"), "utf8"));
 
 const npm = process.platform === "win32"
   ? { file: process.execPath, arguments: [join(dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js")] }
