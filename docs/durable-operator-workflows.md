@@ -9,8 +9,10 @@ stable text on stderr in the form `Error [code]: message`. Exit `0` means
 Core answered the request (for `execute`, that the operation was accepted or
 replayed); exit `1` means invalid input, a refused mutation, or an API error.
 An accepted operation has not succeeded yet: its JSON `operation.status` is
-`queued` or `running` until a later `operator operation` read shows a
-terminal status. The CLI has no wait flag; poll `operator operation`.
+`queued` or `running` until a later read shows a terminal status. Use
+`operator operation` to read it separately, or add `--wait` to execute or run.
+The wait defaults to 60 seconds. `--timeout <seconds>` accepts 1–600 seconds
+with `--wait`. A failed, cancelled, unknown or timed-out operation exits 1.
 
 ```powershell
 service-lassoctl operator availability demo --json
@@ -19,6 +21,7 @@ service-lassoctl operator preview demo service_start --json
 service-lassoctl operator execute demo --plan-id <planId> --idempotency-key deploy-demo-0001 --confirmation-id <confirmation.id> --confirmation-response "<confirmation.phraseKey>" --expected-revision <expectedRevision> --confirm --json
 service-lassoctl operator operation <operation-id> --json
 service-lassoctl operator cancel <operation-id> --confirm --json
+service-lassoctl operator run demo service_start --confirm --wait --timeout 60 --json
 ```
 
 `operator preview` takes the service id then the action id (`service_start`,
@@ -31,6 +34,11 @@ service id only. It needs every server-issued value from that preview
 On disconnect the CLI reports `uncertain`; do not submit a new mutation. Read
 the returned operation ID, or repeat the identical request with the same server
 idempotency key only when the server contract makes replay safe.
+
+`operator run` obtains an availability revision, preview and confirmation
+from Core, then submits once with a fresh idempotency key. Pass `--confirm`
+to authorize that flow up front. The command reports the confirmed service
+and action on stderr and keeps Core's confirmation phrase in memory.
 
 The durable dependency is frozen at merged Core `develop`
 `d6dc5558307f13c654194ddc944e3be40c940675`. Its tree is identical to the

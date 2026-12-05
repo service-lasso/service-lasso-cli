@@ -82,9 +82,9 @@ export class CoreClient {
     });
   }
 
-  public operatorV2Operation(operationId: string): Promise<unknown> {
+  public operatorV2Operation(operationId: string, signal?: AbortSignal): Promise<unknown> {
     if (!/^[-A-Za-z0-9_]{8,200}$/.test(operationId)) throw new CliError("invalid_operation_id", "Operation id must be an opaque operation identifier.");
-    return this.operatorV2(`/operations/${encodeURIComponent(operationId)}`);
+    return this.operatorV2(`/operations/${encodeURIComponent(operationId)}`, { signal });
   }
 
   public operatorV2Cancel(operationId: string): Promise<unknown> {
