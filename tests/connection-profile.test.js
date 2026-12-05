@@ -91,3 +91,25 @@ test('global --profile reaches the actual CLI client without reading or rewritin
     assert.deepEqual(seen, [{ url: '/api/health', authorization: undefined, admin: 'cli95-env-only' }]);
   } finally { const closed = once(server, 'close'); server.close(); server.closeAllConnections(); await closed; }
 });
+
+
+test('shared default and IPv4-mapped loopback match TUI admission without widening remote HTTP', async () => {
+  await fixture({ defaultProfile: '  ', profiles: { default: { url: 'http://127.0.0.1', tokenEnv: 'PROFILE_SECRET' } } }, async file => {
+    assert.equal((await resolveSharedProfile({ connections: file }, { PROFILE_SECRET: 'profile-value' })).baseUrl, 'http://127.0.0.1');
+  });
+  for (const host of ['[::ffff:127.0.0.1]', '[::ffff:7f00:1]', '[::ffff:7fff:ffff]']) {
+    await fixture(profile('http://' + host + ':1234'), async file => {
+      const options = await resolveSharedProfile({ connections: file }, { PROFILE_SECRET: 'profile-value' });
+      const requests = [];
+      await new CoreClient({ ...options, fetch: async (url, init) => { requests.push([url, init]); return Response.json({}); } }).health();
+      assert.equal(requests.length, 1);
+      assert.equal(requests[0][1].headers['x-service-lasso-admin-token'], 'profile-value');
+      assert.equal(requests[0][1].redirect, 'error');
+    });
+  }
+  for (const host of ['[::ffff:7eff:ffff]', '[::ffff:8000:0]', '[::ffff:192.0.2.1]', '[::7f00:1]', '127.example']) {
+    await fixture(profile('http://' + host), async file => {
+      await assert.rejects(resolveSharedProfile({ connections: file }, { PROFILE_SECRET: 'profile-value' }), { code: 'remote_profile_admission' });
+    });
+  }
+});

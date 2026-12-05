@@ -9,7 +9,10 @@ const first = (...values: Array<string | undefined>): string | undefined => valu
 function invalid(): never { throw new CliError("invalid_connection_profile", "Shared connection profile configuration is invalid."); }
 const record = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === "object" && !Array.isArray(value));
 const closed = (value: Record<string, unknown>, keys: string[]) => Object.keys(value).every(key => keys.includes(key));
-const loopback = (hostname: string) => hostname === "localhost" || hostname === "[::1]" || /^127(?:\.\d{1,3}){3}$/.test(hostname);
+const loopback = (hostname: string) => hostname === "localhost" || hostname === "[::1]"
+  || /^127(?:\.\d{1,3}){3}$/.test(hostname)
+  // WHATWG URL canonicalizes IPv4-mapped IPv6 to these final two hex words.
+  || /^\[::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}\]$/.test(hostname);
 
 export function admitProfileUrl(value: string, mode: ProfileAuthMode, scopes: readonly string[]): string {
   let url: URL;
@@ -82,8 +85,9 @@ export async function resolveSharedProfile(options: SharedProfileOptions, env: N
     const profile = candidate as Profile;
     if (profile.url) admitProfileUrl(profile.url, profile.authMode || "local-admin", profile.scopes ?? []);
   }
-  const name = selected ?? first(document.defaultProfile as string) ?? "default";
-  if ((selected || document.defaultProfile) && !Object.hasOwn(document.profiles, name)) invalid();
+  const defaultProfile = first(document.defaultProfile as string);
+  const name = selected ?? defaultProfile ?? "default";
+  if ((selected || defaultProfile) && !Object.hasOwn(document.profiles, name)) invalid();
   const profile = (Object.hasOwn(document.profiles, name) ? document.profiles[name] : {}) as Profile;
   const mode = profile.authMode || "local-admin";
   const baseUrl = admitProfileUrl(first(options.coreUrl, env.SERVICE_LASSO_API_URL, profile.url) ?? "http://127.0.0.1:17883", mode, profile.scopes ?? []);

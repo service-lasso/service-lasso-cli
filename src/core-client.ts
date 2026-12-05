@@ -20,8 +20,10 @@ export class CoreClient {
       admitProfileUrl(options.baseUrl, options.authMode, options.scopes ?? []);
       if (options.localAdminToken) throw new CliError("conflicting_profile_credentials", "Shared profile authentication cannot be combined with a separate local-admin credential.");
     }
-    assertCoreTokenTransport(options.authMode ? new URL(options.baseUrl).origin : options.baseUrl, options.token);
-    assertCoreTokenTransport(options.baseUrl, options.localAdminToken);
+    if (!options.authMode) {
+      assertCoreTokenTransport(options.baseUrl, options.token);
+      assertCoreTokenTransport(options.baseUrl, options.localAdminToken);
+    }
     this.requestFetch = options.fetch ?? fetch;
   }
 
