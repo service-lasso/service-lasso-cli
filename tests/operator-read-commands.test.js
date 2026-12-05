@@ -11,7 +11,7 @@ import { envelope, page, log, graph, inbox, queue, audit, stack, samples, forms 
 const cliRoot = fileURLToPath(new URL('..', import.meta.url));
 function command(args, url, home) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [path.join(cliRoot, 'dist/index.js'), '--core-url', url, 'operator', ...args, '--json'], { env: { ...process.env, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: home, SERVICE_LASSO_CORE_TOKEN: '', SERVICE_LASSO_LOCAL_ADMIN_TOKEN: '', SERVICE_LASSO_CONNECTION: '' }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [path.join(cliRoot, 'dist/index.js'), '--core-url', url, 'operator', ...args, '--json'], { env: { ...process.env, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: home, SERVICE_LASSO_CORE_TOKEN: '', SERVICE_LASSO_CLI_LOCAL_ADMIN_TOKEN: '', SERVICE_LASSO_CONNECTION: '' }, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '', stderr = ''; child.stdout.on('data', value => stdout += value); child.stderr.on('data', value => stderr += value);
     child.once('error', reject); child.once('close', code => resolve({ code, stdout, stderr }));
   });

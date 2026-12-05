@@ -10,7 +10,7 @@ const coreRoot = process.env.SERVICE_LASSO_CORE_DIR;
 const expected = process.env.SERVICE_LASSO_CORE_EXPECTED_REVISION;
 const cliRoot = fileURLToPath(new URL('..', import.meta.url));
 const command = (args, url, home) => new Promise((resolve, reject) => {
-  const child = spawn(process.execPath, [path.join(cliRoot, 'dist/index.js'), '--core-url', url, 'operator', ...args, '--json'], { env: { ...process.env, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: home, SERVICE_LASSO_CORE_TOKEN: '', SERVICE_LASSO_LOCAL_ADMIN_TOKEN: '', SERVICE_LASSO_CONNECTION: '' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [path.join(cliRoot, 'dist/index.js'), '--core-url', url, 'operator', ...args, '--json'], { env: { ...process.env, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: home, SERVICE_LASSO_CORE_TOKEN: '', SERVICE_LASSO_CLI_LOCAL_ADMIN_TOKEN: '', SERVICE_LASSO_CONNECTION: '' }, stdio: ['ignore', 'pipe', 'pipe'] });
   let stdout = '', stderr = ''; child.stdout.on('data', bytes => stdout += bytes); child.stderr.on('data', bytes => stderr += bytes); child.once('error', reject); child.once('close', code => resolve({ code, stdout, stderr }));
 });
 
