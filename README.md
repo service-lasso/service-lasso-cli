@@ -38,6 +38,7 @@ service-lassoctl operator audit --service <service-id> --action service.start --
 service-lassoctl operator availability <service-id> --json
 service-lassoctl operator preview <service-id> <action-id> --json
 service-lassoctl operator execute <service-id> --plan-id <id> --idempotency-key <key> --confirmation-id <id> --confirmation-response "<phrase>" --expected-revision <revision> --confirm --json
+service-lassoctl operator run <service-id> service_start --confirm --wait --timeout 60 --json
 service-lassoctl operator operation <operation-id> --json
 service-lassoctl operator cancel <operation-id> --confirm --json
 service-lassoctl service template --json
@@ -61,8 +62,12 @@ through `operator preview` and `operator execute`; there is no
 `service start|stop|restart` command. `operator execute` takes the service id
 plus every server-issued value from the preview (`planId`,
 `confirmation.id`, `confirmation.phraseKey` as `--confirmation-response`, and
-`expectedRevision`) and `--confirm`. It returns once Core accepts the
-operation; read completion with `operator operation <operation-id>`. See
+`expectedRevision`) and `--confirm`. It returns once Core accepts the operation.
+`operator run` obtains the preview and required confirmation from Core and
+executes once after explicit `--confirm`. Either command accepts `--wait` to
+read the terminal result, with an optional `--timeout` of 1–600 seconds
+(60 by default). A failed, cancelled, unknown or timed-out operation exits
+nonzero. Read the original operation with `operator operation <operation-id>`. See
 [docs/durable-operator-workflows.md](docs/durable-operator-workflows.md).
 
 `service register` is the bounded released-service registration contract from
