@@ -1,11 +1,14 @@
 import { CliError } from "./errors.js";
 import { assertCoreTokenTransport } from "./config.js";
+import { admitProfileUrl, type ProfileAuthMode } from "./connection-profile.js";
 
 export type FetchLike = typeof fetch;
 
 export interface CoreClientOptions {
   baseUrl: string;
   token?: string;
+  authMode?: ProfileAuthMode;
+  scopes?: string[];
   localAdminToken?: string;
   fetch?: FetchLike;
 }
@@ -13,7 +16,11 @@ export interface CoreClientOptions {
 export class CoreClient {
   private readonly requestFetch: FetchLike;
   public constructor(private readonly options: CoreClientOptions) {
-    assertCoreTokenTransport(options.baseUrl, options.token);
+    if (options.authMode) {
+      admitProfileUrl(options.baseUrl, options.authMode, options.scopes ?? []);
+      if (options.localAdminToken) throw new CliError("conflicting_profile_credentials", "Shared profile authentication cannot be combined with a separate local-admin credential.");
+    }
+    assertCoreTokenTransport(options.authMode ? new URL(options.baseUrl).origin : options.baseUrl, options.token);
     assertCoreTokenTransport(options.baseUrl, options.localAdminToken);
     this.requestFetch = options.fetch ?? fetch;
   }
@@ -130,14 +137,19 @@ export class CoreClient {
     let response: Response;
     let raw: string;
     try {
-      response = await this.requestFetch(new URL(path, this.options.baseUrl), {
+      const target = this.options.authMode
+        ? new URL(this.options.baseUrl.replace(/\/+$/, "") + path)
+        : new URL(path, this.options.baseUrl);
+      response = await this.requestFetch(target, {
         ...init,
         // A redirect can change the origin after the token transport check.
         // Reject it rather than allowing fetch to replay a request elsewhere.
         redirect: "error",
         headers: {
           accept: "application/json",
-          ...(this.options.token ? { authorization: `Bearer ${this.options.token}` } : {}),
+          ...(this.options.token ? this.options.authMode === "local-admin"
+            ? { "x-service-lasso-admin-token": this.options.token }
+            : { authorization: `Bearer ${this.options.token}` } : {}),
           ...(useLocalAdminToken && this.options.localAdminToken ? { "x-service-lasso-admin-token": this.options.localAdminToken } : {}),
           ...init?.headers,
         },

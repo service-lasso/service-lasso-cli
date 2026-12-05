@@ -7,6 +7,7 @@ import { CoreClient, LifecycleAction } from "./core-client.js";
 import { asCliError, CliError } from "./errors.js";
 import { createServiceScaffold, previewServiceScaffold } from "./scaffold.js";
 import { completionSource, supportedCompletionShells } from "./completion.js";
+import { resolveSharedProfile, type SharedProfileOptions } from "./connection-profile.js";
 
 interface Output {
   write(value: string): void;
@@ -21,7 +22,9 @@ function print(value: unknown, json: boolean, sink = output): void {
   else sink.write(`${JSON.stringify(value, null, 2)}\n`);
 }
 
-async function client(coreUrl?: string, connection?: string): Promise<CoreClient> {
+async function createCoreClient(coreUrl?: string, connection?: string, profileOptions: SharedProfileOptions = {}): Promise<CoreClient> {
+  const shared = await resolveSharedProfile({ ...profileOptions, coreUrl, connection });
+  if (shared) return new CoreClient(shared);
   const config = await loadConfig();
   return new CoreClient({
     baseUrl: resolveCoreUrl({ cliValue: coreUrl, connection, environment: process.env, config }),
@@ -36,11 +39,15 @@ function requireConfirmation(options: { confirm?: boolean }): void {
 
 export function createProgram(): Command {
   const program = new Command();
+  const client = (coreUrl?: string, connection?: string) => createCoreClient(coreUrl, connection, program.opts<SharedProfileOptions>());
   program
     .name("service-lassoctl")
     .description("Automation-first service authoring and Service Lasso Core operations.")
     .version(process.env.SERVICE_LASSO_CANDIDATE_VERSION ?? "0.1.0")
     .option("--core-url <url>", "Service Lasso Core origin; overrides environment and saved config")
+    .option("--connections <file>", "read-only TUI connection profile JSON file")
+    .option("--profile <name>", "shared TUI profile name")
+    .option("--token-env <name>", "shared profile credential environment variable name")
     .option("--connection <name>", "saved Core connection; overrides environment and default connection")
     .showSuggestionAfterError();
 
