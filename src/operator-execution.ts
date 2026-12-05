@@ -78,6 +78,17 @@ export async function waitForOperatorExecution(
   }
 }
 
+function actionEntry(entries: unknown, key: string, action: string): Record<string, unknown> | undefined {
+  if (!Array.isArray(entries)) return undefined;
+  const matches = entries.map(object).filter(entry => entry[key] === action);
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+function granted(value: unknown): boolean {
+  const availability = object(value);
+  return availability.supported === true && availability.available === true;
+}
+
 export async function runConfirmedOperatorAction(
   core: CoreClient, target: string, action: string,
   renderConfirmation: (service: string, action: string) => void,
@@ -86,10 +97,13 @@ export async function runConfirmedOperatorAction(
     throw new CliError("invalid_operator_action", "Enter a valid service identifier and operator action.");
   }
   const availability = object(await core.operatorV2LifecycleAvailability(target));
-  if (!opaque(availability.definitionRevision)) {
-    throw new CliError("action_unavailable", "Core did not return a bound definition revision.");
-  }
   const revision = availability.definitionRevision;
+  const capability = actionEntry(availability.capabilities, "id", action);
+  const binding = actionEntry(availability.mutationBindings, "actionId", action);
+  if (availability.serviceId !== target || !opaque(revision) || !capability || !binding ||
+      !granted(capability.availability) || !granted(binding.availability) || binding.expectedRevision !== revision) {
+    throw new CliError("action_unavailable", "Core did not advertise a bound, available action for this service.");
+  }
   const preview = object(await core.operatorV2Preview(target, {
     actionId: action, definitionRevision: revision, expectedRevision: revision, input: {},
   }));

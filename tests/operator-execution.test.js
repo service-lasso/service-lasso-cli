@@ -57,7 +57,12 @@ test("one-step execution uses only the bound Core plan and never echoes the phra
   const core = {
     async operatorV2LifecycleAvailability(target) {
       assert.equal(target, expected.service);
-      return { definitionRevision: expected.revision };
+      const availability = { supported: true, available: true, reasonCode: null };
+      return {
+        serviceId: expected.service, definitionRevision: expected.revision,
+        capabilities: [{ id: expected.action, availability }],
+        mutationBindings: [{ actionId: expected.action, expectedRevision: expected.revision, availability }],
+      };
     },
     async operatorV2Preview(target, body) {
       assert.equal(target, expected.service);
@@ -86,4 +91,35 @@ test("one-step execution uses only the bound Core plan and never echoes the phra
   preview.confirmation.phraseKey = "confirm service-start extra " + "a".repeat(32);
   await assert.rejects(runConfirmedOperatorAction(core, expected.service, expected.action, display), { code: "invalid_core_response" });
   assert.deepEqual(calls, ["confirm", "execute"]);
+});
+
+
+test("one-step execution rejects missing, denied, unsupported, and stale action bindings before preview", async () => {
+  const available = { supported: true, available: true, reasonCode: null };
+  const denied = { supported: true, available: false, reasonCode: "permission_denied" };
+  const unsupported = { supported: false, available: false, reasonCode: "unsupported_capability" };
+  const capability = { id: "service_start", availability: available };
+  const binding = { actionId: "service_start", expectedRevision: "revision-a", availability: available };
+  const invalid = [
+    { capabilities: [] },
+    { capabilities: [{ ...capability, availability: denied }] },
+    { capabilities: [{ ...capability, availability: unsupported }] },
+    { mutationBindings: [] },
+    { mutationBindings: [{ ...binding, availability: denied }] },
+    { mutationBindings: [{ ...binding, expectedRevision: "old-revision" }] },
+  ];
+  for (const override of invalid) {
+    const core = {
+      async operatorV2LifecycleAvailability() {
+        return {
+          serviceId: "sample", definitionRevision: "revision-a", capabilities: [capability],
+          mutationBindings: [binding], ...override,
+        };
+      },
+      async operatorV2Preview() { assert.fail("unavailable action wrote a preview"); },
+      async operatorV2Execute() { assert.fail("unavailable action wrote an execution"); },
+    };
+    await assert.rejects(runConfirmedOperatorAction(core, "sample", "service_start",
+      () => assert.fail("unavailable action displayed confirmation")), { code: "action_unavailable" });
+  }
 });
