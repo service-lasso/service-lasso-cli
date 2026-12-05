@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, mkdir, writeFile, access, readFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, access, readFile, readdir, copyFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import test from 'node:test';
 import { command } from '../scripts/e2e-local.mjs';
-import { installPortable, npmTool } from '../scripts/e2e-portable.mjs';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { installPortable, npmTool, preparePortable } from '../scripts/e2e-portable.mjs';
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 async function fixture() {
   const output = await mkdtemp(join(tmpdir(), 'cli-portable-negative-'));
@@ -35,4 +37,25 @@ test('installed broken consumer entry fails its real command rather than becomin
   const result = await command(process.execPath, [join(consumer, 'node_modules/portable-controlled-negative/index.js')], { env: context.environment });
   assert.equal(result.code, 1); assert.match(result.stderr, /controlled-consumer-failure/);
   assert.equal(hash(await readFile(archive)), hash(bytes));
+});
+
+
+test('prepared portable consumer preserves stamped entry and every runtime module', { timeout: 75000 }, async () => {
+  const context = await fixture();
+  const root = fileURLToPath(new URL('../', import.meta.url));
+  const revision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+  const build = join(context.output, 'build');
+  await mkdir(join(build, 'dist'), { recursive: true });
+  // The native SEA shim is not part of the ordinary portable runtime.
+  for (const file of await readdir(join(root, 'dist'))) {
+    if (file.endsWith('.js') && file !== 'sea-entry.js') await copyFile(join(root, 'dist', file), join(build, 'dist', file));
+  }
+  const result = await preparePortable({ ...context, root, build, revision });
+  const consumed = await command(process.execPath, [result.executable, '--version'], { env: context.environment });
+  assert.equal(consumed.code, 0);
+  assert.equal(consumed.stdout.trim(), result.version);
+  const entry = result.identity.installedInventory['dist/index.js'];
+  assert.equal(entry.installedSHA256, entry.stagedSHA256);
+  const profile = result.identity.installedInventory['dist/connection-profile.js'];
+  assert.equal(profile.installedSHA256, profile.stagedSHA256);
 });
