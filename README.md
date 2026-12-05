@@ -200,6 +200,56 @@ zsh -n service-lassoctl-completion.zsh
 
 Root `service.json` is the source template for the on-demand `@cli` provider (platforms `win32-x64`, `linux-x64`, `linux-arm64`, `darwin-arm64`, `darwin-x64`). Like every Service Lasso template service, each stable and candidate release publishes a stamped `service.json` asset: `scripts/stamp-service-json.mjs` sets the release version and exact tag, concrete archive names and download URLs, each archive's SHA-256 and a `SHA256SUMS.txt` checksum reference; the manifest is itself listed in `SHA256SUMS.txt`. CI and the release workflows validate it with Core's `validateServiceManifest` (`scripts/validate-service-json.mjs`). Core installs the native SEA archive for its matching OS and architecture; there is no daemon lifecycle.
 
+### Shared TUI connection profiles
+
+Use the same metadata-only file in both clients:
+
+```json
+{
+  "defaultProfile": "local",
+  "profiles": {
+    "local": {
+      "url": "http://127.0.0.1:17883",
+      "tokenEnv": "SERVICE_LASSO_API_TOKEN",
+      "authMode": "local-admin"
+    },
+    "remote": {
+      "url": "https://core.example",
+      "tokenEnv": "CORE_OAUTH_TOKEN",
+      "authMode": "oauth-bearer",
+      "scopes": ["service-lasso:read"]
+    }
+  }
+}
+```
+
+`service-lassoctl --connections ./connections.json --profile local operator services --json`
+and `service-lasso-tui --connections ./connections.json --profile local` select
+the same target. The file is read-only; put credential values only in the named
+process environment variables. Unknown fields, including inline tokens, are
+rejected. Neither client obtains a credential from this file.
+
+Both clients recognize `SERVICE_LASSO_CONNECTIONS_CONFIG` for the file path and
+`SERVICE_LASSO_API_PROFILE` for selection; there is no implicit shared file path.
+The CLI's `--profile` wins over that selection environment and `defaultProfile`.
+`--core-url`, then `SERVICE_LASSO_API_URL`, override the profile URL; URL path
+prefixes are retained. `--token-env`, then `SERVICE_LASSO_API_TOKEN_ENV`, override
+`tokenEnv`, whose fallback is `SERVICE_LASSO_API_TOKEN`.
+
+Omitted `authMode` preserves the TUI's `local-admin` identity and sends only
+`x-service-lasso-admin-token`. Explicit `oauth-bearer` sends only `Authorization`.
+Non-loopback profiles require HTTPS, explicit OAuth mode and the general read
+scope before credentials are read. Declared scopes are metadata; Core validates
+the credential and every permission. Legacy CLI credentials and saved connections
+remain available when shared mode is absent; they are never merged into shared
+profile credentials. Do not combine explicit `--connection` with shared profiles.
+
+The opt-in `tests/shared-profile-contract.test.js` exercises the actual CLI and
+original TUI resolver/client against one owned Core using one file. Supply exact
+`SERVICE_LASSO_CORE_DIR`/`SERVICE_LASSO_CORE_EXPECTED_REVISION`, a separately owned
+clean `SERVICE_LASSO_SHARED_PROFILE_TUI_PROBE_ROOT` clone and `SERVICE_LASSO_GO`.
+Its temporary dedicated probe is removed afterward; this contract proof does
+not qualify a clean TUI binary or any native/published artifact.
 
 ### Bounded operator reads
 

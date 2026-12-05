@@ -23,5 +23,7 @@ CLI #94 binds the stable portable package version and executable output to the
 same release identity used for native artifacts. The publisher smokes the
 extracted portable tarball before publication.
 
+CLI #95 / SPEC-CLI-SHARED-PROFILE shares the existing TUI metadata-only connection
+file read-only, preserving environment-only credentials and explicit auth identity.
 CLI #92 provides bounded waits and a confirmed one-step operator flow using
 Core preview and durable readback authority.

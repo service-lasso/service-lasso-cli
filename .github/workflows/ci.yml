@@ -110,6 +110,25 @@ jobs:
           npm run package:native -- --output native-assets --source-sha "$source_sha" --version "0.1.0-dev.${source_sha::7}"
           SERVICE_LASSO_CLI_NATIVE_EXE="$GITHUB_WORKSPACE/native-assets/service-lassoctl" node --test tests/real-core-durable-acceptance.test.js
 
+      - name: Check out exact TUI shared-profile contract source
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          repository: service-lasso/service-lasso-tui
+          ref: e4bc7ded0df9d555b1f2882bcd70647d993b3c89
+          path: tui-profile
+          persist-credentials: false
+      - name: Set up the TUI profile contract Go toolchain
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.26.11'
+          cache: false
+      - name: Run one shared profile through the actual CLI and TUI Core clients
+        env:
+          SERVICE_LASSO_CORE_DIR: ${{ github.workspace }}/core
+          SERVICE_LASSO_CORE_EXPECTED_REVISION: b637eee9491b97f968c0c1d76e572b8a783632ba
+          SERVICE_LASSO_SHARED_PROFILE_TUI_PROBE_ROOT: ${{ github.workspace }}/tui-profile
+        run: SERVICE_LASSO_GO="$(command -v go)" node --test tests/shared-profile-contract.test.js
+
   service-json:
     name: service.json contract
     runs-on: ubuntu-latest

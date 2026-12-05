@@ -9,7 +9,7 @@ import { basename, delimiter, dirname, isAbsolute, join, resolve } from 'node:pa
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const sources = ['index', 'config', 'errors', 'core-client', 'operator-read-contract', 'scaffold', 'template', 'completion', 'operator-execution'].map(x => `src/${x}.ts`);
+const sources = ['index', 'config', 'errors', 'core-client', 'operator-read-contract', 'scaffold', 'template', 'completion', 'connection-profile', 'operator-execution'].map(x => `src/${x}.ts`);
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 export function options(argv) {
   const result = {};

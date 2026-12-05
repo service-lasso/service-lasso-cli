@@ -42,9 +42,10 @@ export async function preparePortable({ build, output, root, revision, environme
   await cp(join(root, 'README.md'), join(stage, 'README.md'));
   await save(join(stage, 'package.json'), { name: manifest.name, version: manifest.version, private: true, license: manifest.license, description: manifest.description, type: 'module', bin: manifest.bin, engines: manifest.engines, dependencies: { commander: '15.0.0' }, files: ['dist', 'README.md'] });
   await stampPortableVersion(stage, version);
+  const entry = join(stage, 'dist/index.js');
   const packed = JSON.parse(await npmRun(tool, ['pack', '--ignore-scripts', '--json', '--pack-destination', archives], stage, environment, execute, join(output, 'portable-pack.log'), writeEvidence));
   if (!Array.isArray(packed) || packed.length !== 1 || basename(packed[0].filename ?? '') !== packed[0].filename || !packed[0].filename.endsWith('.tgz')) throw new Error('Portable pack must produce exactly one local archive.');
-  const expectedFiles = ['README.md', 'package.json', ...['index', 'config', 'errors', 'core-client', 'operator-read-contract', 'scaffold', 'template', 'completion', 'operator-execution'].map(name => `dist/${name}.js`)].sort();
+  const expectedFiles = ['README.md', 'package.json', ...['index', 'config', 'errors', 'core-client', 'operator-read-contract', 'scaffold', 'template', 'completion', 'connection-profile', 'operator-execution'].map(name => `dist/${name}.js`)].sort();
   if (JSON.stringify(packed[0].files?.map(file => file.path).sort()) !== JSON.stringify(expectedFiles)) throw new Error('Portable archive inventory contains missing or unexpected files.');
   const archive = join(archives, packed[0].filename), sha256 = hash(await readFile(archive));
   await installPortable({ archive, expectedHash: sha256, consumer, environment, execute, tool, log: join(output, 'portable-install.log'), createDirectory, writeEvidence });
