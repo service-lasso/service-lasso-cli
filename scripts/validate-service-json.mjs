@@ -15,7 +15,7 @@ const files = args.filter((value) => value !== '--stamped');
 if (files.length === 0) throw new Error('at least one service.json path is required');
 
 const { validateServiceManifest } = await import(pathToFileURL(path.join(coreDir, 'dist', 'runtime', 'discovery', 'validateManifest.js')).href);
-const requiredPlatforms = ['win32-x64', 'linux-x64', 'linux-arm64', 'darwin-arm64', 'darwin-x64'];
+const requiredPlatforms = ['win32-x64', 'win32-arm64', 'linux-x64', 'linux-arm64', 'darwin-arm64', 'darwin-x64'];
 for (const file of files) {
   const raw = JSON.parse(await readFile(file, 'utf8'));
   const manifest = validateServiceManifest(raw, file);

@@ -51,6 +51,12 @@
         "command": "./service-lassoctl.exe",
         "args": []
       },
+      "win32-arm64": {
+        "assetName": "service-lassoctl-{version}-win32-arm64.zip",
+        "archiveType": "zip",
+        "command": "./service-lassoctl.exe",
+        "args": []
+      },
       "linux-x64": {
         "assetName": "service-lassoctl-{version}-linux-x64.tar.gz",
         "archiveType": "tar.gz",

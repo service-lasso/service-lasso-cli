@@ -198,7 +198,7 @@ zsh -n service-lassoctl-completion.zsh
 
 ### Core provider release manifest
 
-Root `service.json` is the source template for the on-demand `@cli` provider (platforms `win32-x64`, `linux-x64`, `linux-arm64`, `darwin-arm64`, `darwin-x64`). Like every Service Lasso template service, each stable and candidate release publishes a stamped `service.json` asset: `scripts/stamp-service-json.mjs` sets the release version and exact tag, concrete archive names and download URLs, each archive's SHA-256 and a `SHA256SUMS.txt` checksum reference; the manifest is itself listed in `SHA256SUMS.txt`. CI and the release workflows validate it with Core's `validateServiceManifest` (`scripts/validate-service-json.mjs`). Core installs the native SEA archive for its matching OS and architecture; there is no daemon lifecycle.
+Root `service.json` is the source template for the on-demand `@cli` provider (platforms `win32-x64`, `win32-arm64`, `linux-x64`, `linux-arm64`, `darwin-arm64`, `darwin-x64`). Like every Service Lasso template service, each stable and candidate release publishes a stamped `service.json` asset: `scripts/stamp-service-json.mjs` sets the release version and exact tag, concrete archive names and download URLs, each archive's SHA-256 and a `SHA256SUMS.txt` checksum reference; the manifest is itself listed in `SHA256SUMS.txt`. CI and the release workflows validate it with Core's `validateServiceManifest` (`scripts/validate-service-json.mjs`). Core installs the native SEA archive for its matching OS and architecture; there is no daemon lifecycle.
 
 ### Shared TUI connection profiles
 

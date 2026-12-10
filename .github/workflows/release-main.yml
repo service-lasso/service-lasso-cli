@@ -92,6 +92,7 @@ jobs:
       matrix:
         include:
           - { name: Windows x64, os: windows-latest, target: win32-x64 }
+          - { name: Windows arm64, os: windows-11-arm, target: win32-arm64 }
           - { name: Linux x64, os: ubuntu-latest, target: linux-x64 }
           - { name: Linux arm64, os: ubuntu-24.04-arm, target: linux-arm64 }
           - { name: macOS arm64, os: macos-15, target: darwin-arm64 }

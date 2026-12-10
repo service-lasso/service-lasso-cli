@@ -12,7 +12,7 @@ import { basename, dirname, join, resolve } from "node:path";
 const nodeVersion = "22.23.2";
 const fuse = "NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-export const SUPPORTED_NATIVE_TARGETS = ["win32-x64", "linux-x64", "linux-arm64", "darwin-arm64", "darwin-x64"];
+export const SUPPORTED_NATIVE_TARGETS = ["win32-x64", "win32-arm64", "linux-x64", "linux-arm64", "darwin-arm64", "darwin-x64"];
 
 function argument(name) {
   const index = process.argv.indexOf(name);
