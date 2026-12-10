@@ -8,7 +8,8 @@ import { asCliError, CliError } from "./errors.js";
 import { createServiceScaffold, previewServiceScaffold } from "./scaffold.js";
 import { completionSource, supportedCompletionShells } from "./completion.js";
 import { resolveSharedProfile, type SharedProfileOptions } from "./connection-profile.js";
-import { operatorWaitSeconds, runConfirmedOperatorAction, waitForOperatorExecution } from "./operator-execution.js";
+import { operatorWaitSeconds, runConfirmedOperatorAction, runServiceRemoval, waitForOperatorExecution } from "./operator-execution.js";
+import type { OperatorRemovalForm } from "./operator-read-contract.js";
 
 interface Output {
   write(value: string): void;
@@ -270,6 +271,41 @@ export function createProgram(): Command {
     const { coreUrl, connection } = program.opts<{ coreUrl?: string; connection?: string }>();
     print(await (await client(coreUrl, connection)).operatorV2Services(), Boolean(options.json));
   });
+  service.command("remove").argument("<service-id>", "stopped service to remove")
+    .option("--confirm", "confirm this destructive removal")
+    .option("--timeout <seconds>", "maximum operation wait in seconds, 1-600 (default 60)")
+    .option("--json", "print JSON")
+    .description("Remove a stopped service through the Core v2 retain-data contract.")
+    .action(async (serviceId: string, options: { confirm?: boolean; timeout?: string; json?: boolean }) => {
+      const { coreUrl, connection } = program.opts<{ coreUrl?: string; connection?: string }>();
+      const core = await client(coreUrl, connection);
+      const form = await core.operatorV2Form(serviceId, "removal") as OperatorRemovalForm;
+      if (!form.availability.available || !form.expectedRevision) {
+        const reason = form.availability.reasonCode ?? "source_unavailable";
+        if (options.json) print(form, true);
+        throw new CliError("service_removal_unavailable", `Service removal is unavailable: ${reason}.`);
+      }
+      requireConfirmation(options);
+      const seconds = operatorWaitSeconds(true, options.timeout) ?? 60;
+      const { accepted, preview } = await runServiceRemoval(core, form, (value) => {
+        if (options.json) return;
+        const removed = form.categories.filter(row => row.disposition === "eligible_remove").map(row => row.code);
+        const retained = form.categories.filter(row => row.disposition === "retain").map(row => row.code);
+        output.write(`Removal preview for ${form.serviceId}:\n`);
+        output.write(`  removed: ${removed.join(", ") || "none"}\n`);
+        output.write(`  retained: ${retained.join(", ") || "none"}\n`);
+        output.write(`  effects: ${value.effects.join(", ")}\n`);
+      });
+      const result = await waitForOperatorExecution(accepted, (id, signal) => core.operatorV2Operation(id, signal), seconds);
+      if (options.json) {
+        print({ serviceId: form.serviceId, categories: form.categories, preview, operation: result.operation }, true);
+      } else {
+        print(result, false);
+      }
+      if (result.operation.outcome !== "succeeded" && result.operation.outcome !== "skipped") {
+        throw new CliError("operation_unsuccessful", `Core operation ended with ${result.operation.outcome}.`);
+      }
+    });
   service.command("init").argument("<service-id>", "lowercase service id").option("--directory <path>", "new package directory").option("--name <name>", "display name").option("--template-root <path>", "already-acquired accepted template bundle").option("--dry-run", "validate and list files without creating them").option("--json", "print JSON").description("Create from an accepted immutable service template.").action(async (serviceId: string, options: { directory?: string; name?: string; templateRoot?: string; dryRun?: boolean; json?: boolean }) => {
     const input = { id: serviceId, directory: options.directory ?? `lasso-${serviceId}`, name: options.name, templateRoot: options.templateRoot, dryRun: options.dryRun };
     const result = options.templateRoot ? await createServiceScaffold(input) : options.dryRun ? previewServiceScaffold(input) : await createServiceScaffold(input);
