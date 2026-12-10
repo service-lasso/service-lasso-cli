@@ -25,6 +25,7 @@ service-lassoctl --connection local instance status
 service-lassoctl instance status
 service-lassoctl instance inspect --json
 service-lassoctl service list
+service-lassoctl service remove <service-id> --confirm --timeout 60 --json
 service-lassoctl operator services --json
 service-lassoctl operator detail <service-id> --json
 service-lassoctl operator logs <service-id> --search "ready" --limit 25 --json
@@ -69,6 +70,17 @@ read the terminal result, with an optional `--timeout` of 1–600 seconds
 (60 by default). A failed, cancelled, unknown or timed-out operation exits
 nonzero. Read the original operation with `operator operation <operation-id>`. See
 [docs/durable-operator-workflows.md](docs/durable-operator-workflows.md).
+
+`service remove <service-id>` is the Core #1543 retain-data removal flow. It
+reads the removal form and reports why Core did not grant a revision (for
+example `service_running`, `service_protected`, `service_has_dependents`,
+`platform_unsupported` or `permission_denied`). With `--confirm` it shows the
+preview categories that are removed versus retained, asks Core to preview
+`service_remove_retain_data`, submits only Core's issued plan and confirmation,
+then polls the durable operation to a terminal readback. Removal never deletes
+anything client-side: Core detaches the registration and retains the complete
+original service tree in private custody. `--timeout` defaults to 60 seconds.
+The command never prompts, and it never executes without `--confirm`.
 
 `service register` is the bounded released-service registration contract from
 Core `develop` `387726b` / merged #1464. It sends only an allowlisted
@@ -128,8 +140,9 @@ The CLI implements deterministic local configuration, non-destructive
 authoring scaffolds, Core status and discovery, and the operator/v2 lifecycle
 workflow (preview, confirmed execute, durable readback, cancel) against a real
 Core. It also exposes bounded operator/v2 logs, forms, graph, stack runtime,
-health samples and inbox/queue/audit reads. Service removal, a bounded `--wait`,
-and shared TUI profiles remain separate work (issues #92 and #95). The portable Node 22 package and native SEA executables
+health samples and inbox/queue/audit reads. Retain-data service removal is
+implemented through the Core #1543 operator/v2 removal contract, including a
+bounded `--wait`; shared TUI profiles remain separate work (issue #95). The portable Node 22 package and native SEA executables
 for each platform are both published; see the [capability matrix](docs/capability-matrix.md)
 for the exact boundary.
 

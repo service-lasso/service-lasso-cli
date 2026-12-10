@@ -1,7 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import type { CoreClient } from "./core-client.js";
+import type { OperatorRemovalForm } from "./operator-read-contract.js";
 import { CliError } from "./errors.js";
+
+export const SERVICE_REMOVAL_ACTION = "service_remove_retain_data";
+const REMOVAL_CONFIRMATION_PREFIX = "confirm service-remove-retain-data ";
 
 const activeStates = new Set(["queued", "running", "cancelling"]);
 const terminalStates = new Set(["succeeded", "failed", "cancelled", "skipped", "unknown_after_crash"]);
@@ -126,4 +130,61 @@ export async function runConfirmedOperatorAction(
     planId: preview.planId, idempotencyKey: randomUUID(), expectedRevision: preview.expectedRevision,
     confirmationId: confirmation.id, confirmationResponse: confirmation.phraseKey,
   });
+}
+
+export interface ServiceRemovalPreview {
+  planId: string;
+  actionId: typeof SERVICE_REMOVAL_ACTION;
+  expectedRevision: string;
+  generation?: string;
+  effects: string[];
+  confirmation: { required: true; expiresAt: string };
+  expiresAt: string;
+}
+
+export async function runServiceRemoval(
+  core: CoreClient, form: OperatorRemovalForm,
+  renderPreview: (preview: ServiceRemovalPreview) => void,
+): Promise<{ accepted: unknown; preview: ServiceRemovalPreview }> {
+  if (!serviceId(form.serviceId) || !opaque(form.definitionRevision) ||
+      !form.availability.available || !opaque(form.expectedRevision)) {
+    throw new CliError("service_removal_unavailable", "Core did not grant a removal revision for this service.");
+  }
+  const preview = object(await core.operatorV2Preview(form.serviceId, {
+    actionId: SERVICE_REMOVAL_ACTION,
+    definitionRevision: form.definitionRevision,
+    expectedRevision: form.expectedRevision,
+    input: { retainData: true },
+  }));
+  const confirmation = object(preview.confirmation);
+  if (preview.serviceId !== form.serviceId || preview.actionId !== SERVICE_REMOVAL_ACTION ||
+      preview.definitionRevision !== form.definitionRevision || preview.expectedRevision !== form.expectedRevision ||
+      !opaque(preview.planId) || !(preview.generation === undefined || opaque(preview.generation)) ||
+      !Array.isArray(preview.effects) || !preview.effects.every((effect) => typeof effect === "string" && effect.length > 0) ||
+      confirmation.required !== true || !opaque(confirmation.id) ||
+      typeof confirmation.phraseKey !== "string" || !confirmation.phraseKey.startsWith(REMOVAL_CONFIRMATION_PREFIX) ||
+      !/^[a-f0-9]{32}$/.test(confirmation.phraseKey.slice(REMOVAL_CONFIRMATION_PREFIX.length)) ||
+      !timestamp(confirmation.expiresAt) || !timestamp(preview.expiresAt)) {
+    invalidResponse();
+  }
+  const safePreview: ServiceRemovalPreview = {
+    planId: preview.planId,
+    actionId: SERVICE_REMOVAL_ACTION,
+    expectedRevision: form.expectedRevision,
+    ...(typeof preview.generation === "string" ? { generation: preview.generation } : {}),
+    effects: preview.effects as string[],
+    confirmation: { required: true, expiresAt: confirmation.expiresAt },
+    expiresAt: preview.expiresAt,
+  };
+  renderPreview(safePreview);
+  const accepted = await core.operatorV2Execute(form.serviceId, {
+    actionId: SERVICE_REMOVAL_ACTION,
+    planId: preview.planId,
+    expectedRevision: form.expectedRevision,
+    confirmationId: confirmation.id,
+    confirmationResponse: confirmation.phraseKey,
+    idempotencyKey: randomUUID(),
+    confirm: true,
+  });
+  return { accepted, preview: safePreview };
 }

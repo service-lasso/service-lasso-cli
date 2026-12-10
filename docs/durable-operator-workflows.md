@@ -59,6 +59,26 @@ budget. Its terminal receipt and cleanup observation are
 unobserved; this documentation does not reconstruct either result. The durable
 test itself covers preview, changed-context rejection, start, same-key replay,
 inspection, unsupported cancellation, and unrelated-service preservation.
-Cancel, update, removal and inbox coverage remain tracked by Core #1538, #1542,
-#1543 and #1544. See `docs/acceptance/issue-22-evidence.md` for the safe,
+Cancel, update and inbox coverage remain tracked by Core #1538, #1542 and
+#1544. See `docs/acceptance/issue-22-evidence.md` for the safe,
 structured evidence record and future-run schema.
+
+## Retain-data service removal
+
+`service-lassoctl service remove <service-id> --confirm [--timeout <seconds>] [--json]`
+uses only the Core #1543 operator/v2 removal contract:
+
+```powershell
+service-lassoctl service remove demo --confirm --timeout 60 --json
+```
+
+It first reads `/api/operator/v2/services/<id>/removal-form`. An unavailable form
+is reported with its reason code and the command does not preview or execute.
+With `--confirm`, it shows the preview's removed versus retained categories and
+effects, posts `service_remove_retain_data` with `input: { retainData: true }`,
+and submits only Core's issued `planId`, `confirmation.id`,
+`confirmation.phraseKey` and `expectedRevision`. It then polls the durable
+operation to a terminal readback. Nothing is deleted client-side; Core detaches
+the registration and retains the complete original tree in private custody.
+There is no `--wait` flag because removal always waits, bounded by `--timeout`
+(60 seconds by default).

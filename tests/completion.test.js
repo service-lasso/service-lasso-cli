@@ -29,6 +29,7 @@ test("completion source is deterministic, read-safe and derived from declared co
   assert.equal(first.stderr, "");
   assert.equal(first.stdout, second.stdout);
   assert.match(first.stdout, /service\/register/);
+  assert.match(first.stdout, /service\/remove/);
   assert.match(first.stdout, /--expected-manifest-sha256/);
   assert.doesNotMatch(first.stdout, /SERVICE_LASSO_CORE_TOKEN|SERVICE_LASSO_CLI_LOCAL_ADMIN_TOKEN|service-id|filesystem/i);
   assert.match(complete("zsh").stdout, /compinit -i -D/);
