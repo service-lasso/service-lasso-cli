@@ -39,7 +39,7 @@ function nullableInteger(value: unknown): boolean { return value === null || int
 function nullableId(value: unknown): boolean { return value === null || operatorId(value); }
 function utc(value: unknown): value is string { return typeof value === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value; }
 function uniqueStrings(value: unknown, max: number, allowed?: readonly string[]): string[] { const rows = list(value, max); check(rows.every(item => operatorId(item) && (!allowed || allowed.includes(item))) && new Set(rows).size === rows.length); return rows as string[]; }
-const reasons = ["authentication_required", "permission_denied", "confirmation_required", "binding_stale", "revision_conflict", "source_unavailable", "source_corrupt", "dependency_blocked", "ownership_unknown", "storage_unavailable", "no_mutation_required"];
+const reasons = ["authentication_required", "permission_denied", "confirmation_required", "binding_stale", "revision_conflict", "source_unavailable", "source_corrupt", "dependency_blocked", "ownership_unknown", "storage_unavailable", "no_mutation_required", "service_running", "service_protected", "service_has_dependents", "platform_unsupported"];
 function availability(value: unknown): OperatorAvailability {
   const row = exact(value, ["supported", "available", "reasonCode"]);
   check(typeof row.supported === "boolean" && typeof row.available === "boolean");
