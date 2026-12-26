@@ -228,7 +228,10 @@ fn run() -> std::result::Result<(), Failure> {
                 }
                 *slot = Some(args.next().ok_or("invalid_options")?);
             }
-            "--" => {
+            "--" if words.first().map(String::as_str) == Some("completion")
+                || words.first().map(String::as_str) == Some("service")
+                    && matches!(words.get(1).map(String::as_str), Some("init" | "template")) =>
+            {
                 words.push(arg);
                 words.extend(args);
                 break;
