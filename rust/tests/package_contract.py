@@ -26,7 +26,7 @@ with tempfile.TemporaryDirectory(prefix='cli114-negative-') as home:
   count+=1
  def write_candidate(case,c):
   data=pkg.encoded(c);(case/'candidate.json').write_bytes(data)
-  row=c['assets'][0];(case/'SHA256SUMS.txt').write_text(f"{row['sha256']}  {row['name']}\n{pkg.digest(data)}  candidate.json\n")
+  row=c['assets'][0];(case/'SHA256SUMS.txt').write_bytes(f"{row['sha256']}  {row['name']}\n{pkg.digest(data)}  candidate.json\n".encode())
  def change_metadata(key,value):
   def change(case,c):c[key]=value;write_candidate(case,c)
   return change
@@ -52,6 +52,14 @@ with tempfile.TemporaryDirectory(prefix='cli114-negative-') as home:
   def redirected(case,c):
    path=case/c['assets'][0]['name'];path.unlink();path.symlink_to(original/c['assets'][0]['name'])
   refusal('redirected-input',redirected,'redirected_path')
+ if os.name=='nt':
+  import subprocess
+  outside=home/'junction-target';outside.mkdir();redirect=home/'junction'
+  subprocess.run(['cmd','/c','mklink','/J',str(redirect),str(outside)],check=True,capture_output=True)
+  try:pkg.plain_path(redirect/'new-output')
+  except ValueError as e:assert str(e)=='redirected_path'
+  else:raise AssertionError('junction ancestor admitted')
+  assert not (outside/'new-output').exists();count+=1
  if not a.expected_target.startswith('win32-'):
   stream=io.BytesIO()
   with tarfile.open(fileobj=stream,mode='w',format=tarfile.USTAR_FORMAT)as bundle:

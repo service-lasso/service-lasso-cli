@@ -60,3 +60,12 @@ validated that exact archive in a generated offline cache, reused it and ran the
 Rust client for version/help/config/read calls with empty PATH. Six binding
 refusals passed. These are initial controlled Linux observations; two-version
 retention and six-host workflow results remain separate gates.
+
+At fe9c111a664cef665b2fa15c0da5b2404c733b0c the complete matching-host Linux
+recipe passed: two release archives and direct smokes, 22 negative/structural
+cases, generated digest signatures, exact Core8b87e90c offline reuse, rejection
+of altered archive and altered matching receipt/payload, and preserved prior
+archive relaunch. No Node/Go was on either launched client's PATH. Evidence is
+retained under `_verification/cli114/full-fe9c111`. Windows and macOS remain
+hosted execution gates; Windows fixture checksum rewrites use explicit LF bytes
+and a real junction-ancestor refusal is included for that host.
