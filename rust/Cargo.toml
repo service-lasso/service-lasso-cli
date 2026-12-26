@@ -11,4 +11,4 @@ serde_json = { version = "=1.0.150", features = ["preserve_order", "float_roundt
 serde = "=1.0.230"
 ryu-js = "=1.0.4"
 sha2 = "=0.10.9"
-flate2 = "=1.1.9"
+flate2 = "=1.1.11"
