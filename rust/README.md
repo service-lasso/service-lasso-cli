@@ -1,4 +1,4 @@
-# Rust service-lassoctl migration (#109–#111)
+# Rust service-lassoctl migration (#109–#113)
 
 Build with `cargo build --locked --manifest-path rust/Cargo.toml`. The executable
 is `rust/target/debug/service-lassoctl` (or your `CARGO_TARGET_DIR`), with no Node,
@@ -9,13 +9,14 @@ profiles and the complete Core read inventory: instance status/inspect; operator
 discovery/services/detail/availability/operation; logs, all five form kinds,
 graph, stack-runtime, health-samples, inbox/queue/audit; service list/operation.
 See `--help` and the root README for connection/profile authentication options.
-Mutation, local authoring, completion and distribution migration remain separate.
+Guarded mutation commands, local authoring and static completion are documented
+below. Distribution migration remains separate.
 
 New operator reads preserve the existing selection limits/defaults, explicit
 cursors and closed DTOs. They refuse malformed UTF8/duplicates/unsafe numbers,
 unknown fields, invalid availability/time/IDs and mismatched service selections;
 responses are capped at 262144 bytes. Older reads retain the 1 MiB cap. There is no
-automatic pagination. Every request is GET-only, bypasses environment proxies,
+automatic pagination. Read requests are GET-only, bypass environment proxies,
 refuses redirects and has a five-second timeout. HTTPS uses certificate validation.
 
 Both default and `--json` output match Node's two-space JSON, including numeric

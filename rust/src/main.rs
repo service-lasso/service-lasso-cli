@@ -1,3 +1,5 @@
+mod authoring;
+mod completion;
 mod mutations;
 mod output;
 mod profiles;
@@ -11,7 +13,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const HELP: &str = "service-lassoctl 0.1.0 (Rust migration)\nUsage: service-lassoctl [--core-url <origin> | --connection <name> | --connections <file> --profile <name>] <command> [--json]\nCommands: config path|get core-url|set core-url <url>; connection list|set <name> <url>|use <name>; instance status|inspect; operator discovery|services|detail <id>|availability <id>|logs <id>|forms <id> <kind>|graph|stack-runtime [ids...]|health-samples <ids...>|inbox|queue|audit|operation <id>|preview <id> <action>|execute <id> <flags> --confirm|run <id> <action> --confirm|cancel <operation> --confirm; service list|operation <id>|register <flags> --confirm|remove <id> --confirm\nAuthentication: SERVICE_LASSO_CORE_TOKEN (Bearer), SERVICE_LASSO_CLI_LOCAL_ADMIN_TOKEN (admin).";
+const HELP: &str = "service-lassoctl 0.1.0 (Rust migration)\nUsage: service-lassoctl [--core-url <origin> | --connection <name> | --connections <file> --profile <name>] <command> [--json]\nCommands: config path|get core-url|set core-url <url>; connection list|set <name> <url>|use <name>; instance status|inspect; operator discovery|services|detail <id>|availability <id>|logs <id>|forms <id> <kind>|graph|stack-runtime [ids...]|health-samples <ids...>|inbox|queue|audit|operation <id>|preview <id> <action>|execute <id> <flags> --confirm|run <id> <action> --confirm|cancel <operation> --confirm; completion bash|zsh|powershell; service template|init <id> [--directory <path>] [--name <name>] [--template-root <path>] [--dry-run]|list|operation <id>|register <flags> --confirm|remove <id> --confirm\nAuthentication: SERVICE_LASSO_CORE_TOKEN (Bearer), SERVICE_LASSO_CLI_LOCAL_ADMIN_TOKEN (admin).";
 type Result<T> = std::result::Result<T, &'static str>;
 fn token(name: &str) -> Result<Option<String>> {
     match env::var(name) {
@@ -223,6 +225,17 @@ fn run() -> std::result::Result<(), Failure> {
         }
     }
     let refs: Vec<&str> = words.iter().map(String::as_str).collect();
+    if refs.first() == Some(&"completion") {
+        if refs.len() != 2 {
+            return Err("invalid_options".into());
+        }
+        print!("{}", completion::source(refs[1])?);
+        return Ok(());
+    }
+    if let Some(value) = authoring::command(&words)? {
+        println!("{}", output::json(&value));
+        return Ok(());
+    }
     if profiles::command(&refs)? {
         return Ok(());
     }
@@ -312,6 +325,22 @@ fn main() -> ExitCode {
                 }
                 Failure::Code(code) => {
                     let message = match code {
+                        "invalid_service_id" => {
+                            "Service id must use lowercase letters, numbers, and hyphens (2-64 characters)."
+                        }
+                        "template_identity_unavailable" => {
+                            "No accepted immutable service-template identity is available; project creation is blocked until the template owner publishes and accepts the checksum-bound candidate."
+                        }
+                        "invalid_template_bundle" => {
+                            "The local template bundle did not satisfy the accepted metadata, archive and payload contract."
+                        }
+                        "unsupported_completion_shell" => "Choose powershell, bash, or zsh.",
+                        code if code.starts_with("confined_writer_") => {
+                            "The project destination could not be created through the confined writer."
+                        }
+                        "unsafe_scaffold_destination" => {
+                            "The project destination could not be created through the confined writer."
+                        }
                         "invalid_operator_selection" => "Invalid operator read selection.",
                         "invalid_core_response" => "Core returned an invalid operator/v2 response.",
                         "core_unreachable" => "Could not reach Service Lasso Core.",

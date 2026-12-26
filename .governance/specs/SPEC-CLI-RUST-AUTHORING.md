@@ -35,9 +35,10 @@ new production admission or Node distribution change is authorized.
 
 ## Dependencies and proof classification
 
-#112 owns shared Rust main/transport changes until its protected develop landing.
-Independent authoring module/spec/fixtures are staged here first; integrate the
-current landed develop before shared entrypoint wiring. Controlled fixture proof
+#112 owns its reviewed Rust main/transport contract. Independent authoring
+module/spec/fixtures were staged and reviewed first. Isolated entrypoint wiring
+may build against the exact reviewed #112 candidate while hosted checks queue;
+#113 PR qualification must refresh from its protected develop landing first. Controlled fixture proof
 is not accepted production template identity, release or platform qualification.
 
 ## Decision

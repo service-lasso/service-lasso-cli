@@ -29,3 +29,4 @@ jobs:
       - run: python3 rust/tests/authoring_contract.py rust/target/debug/examples/authoring_fixture
       - run: node scripts/rust-completion.mjs
       - run: python3 rust/tests/completion_contract.py
+      - run: python3 rust/tests/authoring_cli.py --bin rust/target/debug/service-lassoctl
