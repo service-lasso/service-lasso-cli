@@ -17,3 +17,6 @@
 - [x] #95 shared TUI profile JSON: SPEC-CLI-SHARED-PROFILE; focused source and actual CLI/TUI/Core contract proof passed.
 - [x] CLI #92 ship bounded operator waits and confirmed one-step execution (SPEC-CLI-DURABLE-OPERATIONS).
 - [x] #109 Rust unattended read migration: SPEC-CLI-RUST-READS R109-1..6.
+
+## CLI #110 Rust profiles
+SPEC-CLI-RUST-PROFILES R110-1..5: compatible private saved configuration, shared TUI profile admission, environment-only credentials and hermetic transport denial proofs. No live migration/publication.

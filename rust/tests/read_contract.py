@@ -69,13 +69,15 @@ with tempfile.TemporaryDirectory() as home:
         count = len(seen)
         run(['operator', 'services'], False, code=code)
         assert len(seen) == count + 1  # redirect cannot replay the credential
+    mode = 'ok'
+    run(['instance', 'status'], url=origin.replace('127.0.0.1', 'localhost'))
     mode = 'error-health'
     run(['instance', 'status'], False, code='invalid_core_response')
     mode = 'ok'
     count = len(seen)
-    for url in ['http://localhost:1', 'http://example.com', 'http://127.1', 'http://2130706433',
-                'http://127.0.0.1/x', 'http://127.0.0.1?x', 'http://user:pass@127.0.0.1', 'https://127.0.0.1', 'http://127.0.0.1/dir/..', 'http://127.0.0.1\n', 'http://127.0.0.1/./']:
+    for url in ['http://127.0.0.1/x', 'http://127.0.0.1?x', 'http://user:pass@127.0.0.1', 'http://127.0.0.1/dir/..', 'http://127.0.0.1\n', 'http://127.0.0.1/./']:
         run(['operator', 'services'], False, url=url, code='invalid_core_url')
+    run(['operator', 'services'], False, url='http://192.0.2.1', code='insecure_core_token_transport')
     for invalid in ['../private', '.', '..', 'bad\\id', 'bad\nid']:
         run(['operator', 'detail', invalid], False, code='invalid_service_id')
     run(['service', 'remove', 'demo'], False, code='unknown_command')

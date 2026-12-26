@@ -18,3 +18,10 @@ qualification-receipt and protected-candidate gating was removed in #79/#80 and
 | Planned | — | Remove, once Core defines a safe remote removal contract (Core #1543). |
 
 Comparison with the TUI and Service Admin: [service-lasso-tui parity matrix](https://github.com/service-lasso/service-lasso-tui/blob/develop/docs/parity-matrix.md).
+
+## Rust #110 connection/profile migration
+
+#110 maps to SPEC-CLI-RUST-PROFILES R110-1..5: saved config/connection commands,
+compatible precedence/shared TUI schema, environment-only authentication and
+HTTPS/redirect/redaction boundaries. Source/isolated proof implemented; distinct
+exact-candidate review and required develop checks/merge/postmerge closure pending.
