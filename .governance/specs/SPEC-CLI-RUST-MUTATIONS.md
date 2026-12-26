@@ -40,7 +40,7 @@ SPEC-CLI-DURABLE-OPERATIONS CLI-DURABLE-001..013. Node distribution stays defaul
   normal develop merge and exact postmerge proof precede clean closure.
 
 Backlog #112 maps R112-1..8. Initial contract/fixtures may advance independently
-in the issue worktree; shared Rust main/transport/product writes follow #111
+in the issue worktree; shared Rust main/transport integration follows #111
 merge and fresh develop integration. No live data, migration, publication,
 deployment, release or default distribution change is authorized.
 
@@ -55,3 +55,19 @@ No Rust mutation result is claimed by this reference-only phase. The incidental
 Node registration presentation property is excluded from semantic wire comparison;
 it is not a typed registration input. Shared main/transport files remain untouched
 until #111 lands.
+
+Independent mutation-module and mock-contract source may be staged in this
+isolated worktree while #111 checks run; only final shared entrypoint/HTTP wiring
+and full executable parity wait for the actual dependency landing. This grants
+no runtime mutation or live-data authority beyond the hermetic fixture contract.
+
+## Independent module proof checkpoint
+
+Eight locked Rust module proofs pass: local confirmation/timeout denial, stale
+availability stopping before preview/effect, OS-random key and exact bound
+confirmation reuse, explicit preview public projection, original-operation/deadline
+polling and terminal projection, identity substitution, contradictory capability/
+removal availability denial, and unknown terminal without resubmission. All-target
+Clippy and format pass. A fixture macro compile error was corrected before any
+passing result was claimed. The31-case actual Node reference contract remains
+separate; no Rust HTTP mutation or executable qualification is claimed yet.
