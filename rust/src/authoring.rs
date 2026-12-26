@@ -411,3 +411,64 @@ pub fn materialize(destination: &Path, files: &[File], dry: bool) -> Result<Valu
         json!({"directory":dest,"files":files.iter().map(|f|&f.path).collect::<Vec<_>>(),"dryRun":dry}),
     )
 }
+/// Return local authoring output before resolving any Core target or credential.
+pub fn command(args: &[String]) -> Result<Option<Value>> {
+    if args.first().map(String::as_str) != Some("service")
+        || !matches!(args.get(1).map(String::as_str), Some("template" | "init"))
+    {
+        return Ok(None);
+    }
+    if args[1] == "template" {
+        if args.len() != 2 {
+            return Err("invalid_options");
+        }
+        return preview("template-preview", Path::new("service-template-preview")).map(Some);
+    }
+    let id = args.get(2).ok_or("invalid_options")?;
+    validate_id(id)?;
+    let mut directory = None;
+    let mut name = None;
+    let mut root = None;
+    let mut dry = false;
+    let mut i = 3;
+    while i < args.len() {
+        let arg = &args[i];
+        let (key, inline) = arg
+            .split_once('=')
+            .map_or((arg.as_str(), None), |(k, v)| (k, Some(v)));
+        if key == "--dry-run" && inline.is_none() {
+            if dry {
+                return Err("invalid_options");
+            }
+            dry = true;
+            i += 1;
+            continue;
+        }
+        let slot = match key {
+            "--directory" => &mut directory,
+            "--name" => &mut name,
+            "--template-root" => &mut root,
+            _ => return Err("invalid_options"),
+        };
+        if slot.is_some() {
+            return Err("invalid_options");
+        }
+        let value = if let Some(v) = inline {
+            v.to_owned()
+        } else {
+            i += 1;
+            args.get(i).ok_or("invalid_options")?.clone()
+        };
+        *slot = Some(value);
+        i += 1;
+    }
+    let directory = directory.unwrap_or_else(|| format!("lasso-{id}"));
+    if let Some(root) = root {
+        let files = load(Path::new(&root), &[])?;
+        materialize(Path::new(&directory), &files, dry).map(Some)
+    } else if dry {
+        preview(id, Path::new(&directory)).map(Some)
+    } else {
+        Err(IDENTITY)
+    }
+}
