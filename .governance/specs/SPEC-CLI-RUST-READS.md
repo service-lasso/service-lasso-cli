@@ -27,3 +27,14 @@ Locked offline build and Clippy `-D warnings` passed on Linux. Direct executable
 (non-replay), malformed JSON/envelope, oversized body, timeout, unreachable Core,
 unsafe origin, invalid token and unsupported mutation cases. No hosted runtime,
 publication or release claim follows from this isolated HTTP evidence.
+
+The distinct coordinator review accepted runtime candidate
+`10b25da339827f03532c841589fc1ae6f4b0f460`. Unchanged Core recovery.py
+passed all six commands using that binary; worker replacement preserved the
+service and terminal, and measured uptime increased. Coordinator owns retained
+hashes/logs under `_verification/rust-ga-2379/cli109.{sha,log}` in the Core parent
+workspace. Existing Node 22 typecheck and regression suite passed: 97 passed,
+four optional integration skips. An initial ambient-umask scaffold fixture
+failure was resolved with umask 022 without runtime source changes. PR #115
+tracks required hosted checks and normal develop integration. Windows/macOS
+Rust runtime qualification and remaining CLI commands remain outside #109.
