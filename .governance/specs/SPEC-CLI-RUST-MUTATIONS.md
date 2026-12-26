@@ -43,3 +43,15 @@ Backlog #112 maps R112-1..8. Initial contract/fixtures may advance independently
 in the issue worktree; shared Rust main/transport/product writes follow #111
 merge and fresh develop integration. No live data, migration, publication,
 deployment, release or default distribution change is authorized.
+
+## Contract staging
+
+The independent generated HTTP fixture first proves Node's current request and
+output contract, before Rust integration. It includes explicit preview, confirmation
+zero-effect denial, execute/replay, same-operation wait and failure/timeout,
+identity substitution, single uncertain transport attempt, stale/unavailable
+one-step plans, unavailable cancellation, registration and retain-data removal.
+No Rust mutation result is claimed by this reference-only phase. The incidental
+Node registration presentation property is excluded from semantic wire comparison;
+it is not a typed registration input. Shared main/transport files remain untouched
+until #111 lands.
