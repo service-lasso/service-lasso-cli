@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import random
 import shutil
 import subprocess
 import tempfile
@@ -109,6 +110,12 @@ with tempfile.TemporaryDirectory() as home:
         compare(case)
         compare(case, flag=False)
     assert all(auth == 'Bearer '+secret for _, auth in seen)
+    # Standard parser defaults can differ from V8 on long decimal rounding.
+    generator=random.Random(111)
+    packet=b'{"samples":['+','.join('0.'+''.join(str(generator.randrange(10)) for _ in range(25)) for _ in range(1000)).encode()+b']}'
+    override=packet
+    compare((['instance','status'],'/api/health',json.loads(packet),False))
+    override=None
     # Check defaults, empty selections and both cursor-bearing and final pages.
     for case in [
         (['operator', 'logs', '@demo'], '/api/operator/v2/services/%40demo/logs?limit=25&stream=combined', page([]), True),

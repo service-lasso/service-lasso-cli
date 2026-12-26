@@ -59,3 +59,9 @@ Empty successful bodies preserve Node's {} parsing and downstream DTO admission.
 Node22/umask022 typecheck and97 regressions passed,4 optional integration skips.
 These are direct executable fixture results; actual production Core/native
 Windows/macOS runtime/publication/release remain separately qualified gates.
+
+Pre-PR long-decimal regression found serde_json's default float parser rounding
+0.4162317740033691 differently from Node. Enable its float_roundtrip feature;
+a deterministic1000-value actual Node/Rust regression now covers this boundary.
+The earlier183-case review/proof remains historical; the corrected exact source
+requires renewed distinct review before PR creation.
