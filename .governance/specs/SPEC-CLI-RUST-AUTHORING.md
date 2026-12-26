@@ -1,0 +1,49 @@
+# Rust authoring and static completion (#113)
+
+## Scope and authority
+
+Port existing Node service template/init and static completion behavior to the
+parallel Rust executable. Preserve the empty production template admission
+catalog and blocked default creation. No acquisition, network access, publication,
+new production admission or Node distribution change is authorized.
+
+## Requirements
+
+- R113-1: `service template` and `service init <id> --dry-run` expose the exact
+  development contract gate, absolute lexical destination and no-write preview.
+  Validate lowercase 2–64 character service IDs. `--name` remains presentation
+  input and does not rewrite canonical admitted bytes.
+- R113-2: local template roots require closed duplicate-free metadata, immutable
+  tag/commit/version identity, archive and contract SHA-256, source-owned catalog
+  admission, complete inventory/modes and held archive/payload equality. A local
+  tuple or environment variable cannot authorize itself. The ordinary catalog
+  remains empty. Controlled test admissions are compile-time fixture authority.
+- R113-3: admitted creation uses exclusive absent-destination creation and
+  exclusive files, rejects collisions, links/redirects and unsafe inventory paths,
+  preserves outside bytes and never executes an ambient helper override. Dry-run
+  checks admission and lists inventory without destination writes. Preserve closed
+  writer error codes and canonical relative layout. Do not claim resistance to
+  concurrent hostile ancestor replacement beyond proved platform semantics.
+- R113-4: deterministic bash, zsh and PowerShell static completion covers the
+  declared command/option tree, inherited options and value positions. No Core,
+  config, credentials, dynamic service IDs or filesystem enumeration is consulted.
+  Stop after `--`; retain literal prefix behavior and safe zsh bootstrap.
+- R113-5: prove actual Rust/Node positive and negative command parity, controlled
+  admitted creation and collision/link refusal, helper non-execution, archive and
+  metadata rejection, and actual available shell helper behavior. Locked Rust
+  build/test/all-target Clippy/fmt and Node22 checks remain required.
+
+## Dependencies and proof classification
+
+#112 owns shared Rust main/transport changes until its protected develop landing.
+Independent authoring module/spec/fixtures are staged here first; integrate the
+current landed develop before shared entrypoint wiring. Controlled fixture proof
+is not accepted production template identity, release or platform qualification.
+
+## Decision
+
+Use Rust-native filesystem/materialization and static completion generation.
+Keep SHA-256 as established checksum verification only; no new trust semantics.
+Preserve the actual current Node source contract, including its empty admission
+catalog, rather than reviving obsolete package gate/helper machinery recorded in
+historical foundation prose.
