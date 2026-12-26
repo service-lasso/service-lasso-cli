@@ -64,7 +64,7 @@ with tempfile.TemporaryDirectory() as home:
         assert seen[-1] == (route, 'Bearer ' + secret)
     run(['operator', 'detail', '@nginx'])
     assert seen[-1][0] == '/api/operator/v2/services/%40nginx'
-    for mode, code in [('null-data', 'invalid_core_response'), ('array-data', 'invalid_core_response'), ('error-data', 'invalid_core_response'), ('denied', 'core_api_error'), ('redirect', 'core_api_error'), ('bad-envelope', 'invalid_core_response'),
+    for mode, code in [('null-data', 'invalid_core_response'), ('array-data', 'invalid_core_response'), ('error-data', 'invalid_core_response'), ('denied', 'core_api_error'), ('redirect', 'core_unreachable'), ('bad-envelope', 'invalid_core_response'),
                        ('bad-json', 'invalid_core_response'), ('large', 'invalid_core_response'), ('timeout', 'core_unreachable')]:
         count = len(seen)
         run(['operator', 'services'], False, code=code)

@@ -81,7 +81,7 @@ with tempfile.TemporaryDirectory() as home:
     run([*shared, 'instance', 'status'], {'PROFILE_SECRET': secret+'\n'}, 'invalid_profile_token')
     count = len(seen)
     for mode in ['revoked', 'redirect']:
-        run([*shared, 'instance', 'status'], auth, 'core_api_error')
+        run([*shared, 'instance', 'status'], auth, 'core_unreachable' if mode == 'redirect' else 'core_api_error')
         assert len(seen) == count + 1
         count += 1
     mode = 'ok'
