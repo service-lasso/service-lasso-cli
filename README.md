@@ -315,3 +315,16 @@ Proof: `cargo test --locked --manifest-path rust/Cargo.toml` and
 `python3 rust/tests/profile_contract.py --bin rust/target/debug/service-lassoctl`.
 These isolated fixtures do not migrate live data or qualify remote production,
 Windows/macOS runtime, publication or releases.
+
+### Rust Core read parity (#111)
+
+Rust now supports `instance inspect`, `operator logs`, all five `operator forms`
+kinds, `graph`, `stack-runtime`, `health-samples`, `inbox`, `queue`, `audit` and
+read-only operator/service operation lookup in addition to the initial reads.
+Selection flags, paging defaults and closed DTO validation follow the Node
+commands above; no cursor is followed automatically. New operator responses are
+bounded to 262144 bytes and reject malformed/duplicate/unsafe JSON or source and
+schema substitutions before output. Both output modes match Node's pretty JSON
+number and key-order rules. Redirect denial reports core_unreachable without
+credential replay. `rust/tests/read_parity.py` compares actual Node/Rust processes
+for every Core read command; local authoring/mutation/packaging remain separate.
