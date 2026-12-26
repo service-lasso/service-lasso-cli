@@ -44,6 +44,15 @@ def qualify(launcher,core_source,core_revision,artifacts):
   first=manifest(admitted[0][1]);select(first)
   run(['--help'],False)
   assert not workspace.exists()
+  def rust_path(path):
+   # Rust canonicalizes the cache to Windows extended-length spelling.
+   # Receipts must use that same identity, rather than weakening its comparison.
+   value=str(path.resolve(strict=True))
+   prefix="\\\\?\\"
+   if os.name=='nt'and not value.startswith(prefix):
+    assert len(value)>=3 and value[1:3]==':\\','local drive fixture required'
+    value=prefix+value
+   return value
   def prepare(directory,candidate,files):
    value=manifest(candidate);target=candidate['target'];system,arch=target.split('-');d=value['artifact']['platforms'][target]
    selection={'service_id':'@cli','version':candidate['version'],'host':{'platform':system,'arch':arch},'platform_key':target,
@@ -53,7 +62,7 @@ def qualify(launcher,core_source,core_revision,artifacts):
    active=cache/key;active.mkdir(parents=True,mode=0o700);cache.chmod(0o700)
    payload=smoke.extract(files,active/'payload')
    archive=(directory/d['assetName']).read_bytes();(active/'source.archive').write_bytes(archive)
-   receipt={'selection':selection,'sha256':d['sha256'],'size':len(archive),'root':str(payload),'command':str(payload/candidate['command']),
+   receipt={'selection':selection,'sha256':d['sha256'],'size':len(archive),'root':rust_path(payload),'command':rust_path(payload/candidate['command']),
      'args':[],'reused':False,'files':{name:pkg.digest(data)for name,(data,_)in sorted(files.items())}}
    (active/'receipt.json').write_text(json.dumps(receipt))
    return value,active,receipt
