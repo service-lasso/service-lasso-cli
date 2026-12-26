@@ -1,4 +1,4 @@
-# Rust service-lassoctl migration (#109–#111)
+# Rust service-lassoctl migration (#109–#113)
 
 Build with `cargo build --locked --manifest-path rust/Cargo.toml`. The executable
 is `rust/target/debug/service-lassoctl` (or your `CARGO_TARGET_DIR`), with no Node,
@@ -9,13 +9,14 @@ profiles and the complete Core read inventory: instance status/inspect; operator
 discovery/services/detail/availability/operation; logs, all five form kinds,
 graph, stack-runtime, health-samples, inbox/queue/audit; service list/operation.
 See `--help` and the root README for connection/profile authentication options.
-Mutation, local authoring, completion and distribution migration remain separate.
+Guarded mutation commands, local authoring and static completion are documented
+below. Distribution migration remains separate.
 
 New operator reads preserve the existing selection limits/defaults, explicit
 cursors and closed DTOs. They refuse malformed UTF8/duplicates/unsafe numbers,
 unknown fields, invalid availability/time/IDs and mismatched service selections;
 responses are capped at 262144 bytes. Older reads retain the 1 MiB cap. There is no
-automatic pagination. Every request is GET-only, bypasses environment proxies,
+automatic pagination. Read requests are GET-only, bypass environment proxies,
 refuses redirects and has a five-second timeout. HTTPS uses certificate validation.
 
 Both default and `--json` output match Node's two-space JSON, including numeric
@@ -74,3 +75,34 @@ fetches releases or installs/removes local files itself. Proof:
 actual Node/Rust HTTP behavior, plus native-only adversarial privacy checks.
 These are generated loopback fixtures, separate from real backend/platform,
 publication and release qualification. Existing Node packaging stays default.
+## Local authoring and static completion (#113)
+
+`service template` and `service init <id> --dry-run` report the existing template
+identity gate without creating a project. The ordinary template admission catalog
+is empty: a caller-authored local bundle or environment setting cannot enable
+production creation. Local roots must satisfy the checksum-bound source admission,
+closed metadata, archive inventory, payload bytes and mode contract first.
+
+The Rust materializer rejects existing destinations and observed redirected
+ancestors before writing, creates each file exclusively, preserves canonical
+admitted bytes and ignores ambient helper overrides. Ancestor checks are preflight
+checks; they do not establish concurrent hostile rename resistance. Controlled
+proof uses a separate example embedding one fixed fixture admission, never the
+ordinary executable's catalog.
+
+`completion bash|zsh|powershell` emits static source snapshots checked against the
+Node command declarations. It reads no Core/config/credential/dynamic identifier
+state. Regenerate after command changes with a Node build followed by
+`node scripts/rust-completion.mjs --write`; CI rejects stale snapshots.
+
+Additional isolated proofs:
+
+```
+cargo build --locked --manifest-path rust/Cargo.toml --example authoring_fixture
+python3 rust/tests/authoring_contract.py <absolute-target>/debug/examples/authoring_fixture
+node scripts/rust-completion.mjs
+python3 rust/tests/completion_contract.py
+```
+
+The authoring fixtures and available-shell trials do not admit a production
+template or qualify publication or untested operating systems.

@@ -26,3 +26,5 @@ Active SPEC-CLI-RUST-READ-PARITY R111-1..5 ports complete Core read command inve
 
 ## Rust CLI #112 guarded mutations
 Active SPEC-CLI-RUST-MUTATIONS R112-1..8: server-authoritative confirmed actions, bounded original-operation wait and retain-data registration/removal. Contract work proceeds independently; shared Rust integration depends on #111 landing. No default, live-data or publication changes.
+## Rust CLI #113 authoring and completion
+SPEC-CLI-RUST-AUTHORING R113-1..5: canonical admitted local template materialization, confined collision/link refusal, blocked default identity and static shell completion parity. #112 reviewed candidate is an isolated development dependency; its protected landing precedes #113 qualification. No production admission or publication.

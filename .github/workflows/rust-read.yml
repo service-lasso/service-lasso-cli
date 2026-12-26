@@ -25,3 +25,8 @@ jobs:
       - run: npm run build
       - run: python3 rust/tests/read_parity.py --bin rust/target/debug/service-lassoctl
       - run: python3 rust/tests/mutation_contract.py --bin rust/target/debug/service-lassoctl
+      - run: cargo build --locked --manifest-path rust/Cargo.toml --example authoring_fixture
+      - run: python3 rust/tests/authoring_contract.py rust/target/debug/examples/authoring_fixture
+      - run: node scripts/rust-completion.mjs
+      - run: python3 rust/tests/completion_contract.py
+      - run: python3 rust/tests/authoring_cli.py --bin rust/target/debug/service-lassoctl

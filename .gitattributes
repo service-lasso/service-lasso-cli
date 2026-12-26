@@ -1,0 +1,2 @@
+# Completion programs are runtime string assets with deterministic LF output.
+rust/src/completion/* text eol=lf
