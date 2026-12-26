@@ -60,5 +60,13 @@ try:
  pair('unknown-payload',replace('private.txt',b'not admitted'),error='invalid_template_bundle')
  if os.name!='nt':pair('symlink-payload',lambda b:(b/'linked').symlink_to(b/'service.json'),error='invalid_template_bundle')
  pair('forged-admission',lambda b:(b/'template-provenance.json').write_text((b/'template-provenance.json').read_text().replace('controlled-fixture/1.2.3','forged-local/1.2.3')),error='template_identity_unavailable')
- print('PASS',count,'paired controlled authoring cases; production catalog remains empty')
+ if os.name!='nt':
+  outside=root/'redirected-parent-outside';outside.mkdir();parent=root/'redirected-parent';parent.symlink_to(outside,target_is_directory=True)
+  bundle=root/'normalized-source';shutil.copytree(source,bundle)
+  for file in bundle.rglob('*'):
+   if file.is_file():file.chmod(0o644)
+  r=subprocess.run([str(a.fixture_binary.resolve()),str(bundle),str(parent/'project'),'write'],capture_output=True,text=True,timeout=10)
+  assert r.returncode==1 and 'confined_writer_write_rejected' in r.stderr,r.stderr
+  assert not (outside/'project').exists()
+ print('PASS',count,'paired controlled authoring cases + ancestor redirect refusal; production catalog remains empty')
 finally:shutil.rmtree(root)

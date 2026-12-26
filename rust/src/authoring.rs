@@ -73,7 +73,7 @@ pub fn absolute(path: &Path) -> Result<PathBuf> {
 pub fn preview(id: &str, directory: &Path) -> Result<Value> {
     validate_id(id)?;
     Ok(
-        json!({"directory":absolute(directory)?,"serviceId":id,"dryRun":true,"files":[],"writes":false,"runtimeMutation":false,"template":gate()}),
+        json!({"directory":absolute(directory)?.to_str().ok_or("unsafe_scaffold_destination")?,"serviceId":id,"dryRun":true,"files":[],"writes":false,"runtimeMutation":false,"template":gate()}),
     )
 }
 fn hash(bytes: &[u8]) -> String {
@@ -374,10 +374,23 @@ fn write_error(e: std::io::Error, creating: bool) -> &'static str {
 }
 pub fn materialize(destination: &Path, files: &[File], dry: bool) -> Result<Value> {
     let dest = absolute(destination)?;
+    let directory = dest.to_str().ok_or("unsafe_scaffold_destination")?;
     if files.iter().any(|f| !safe(&f.path)) {
         return Err(INVALID);
     }
     if !dry {
+        // Reject observable ancestor redirection before any project write.
+        // This is a preflight check, not a concurrent rename-resistance claim.
+        for ancestor in dest.parent().into_iter().flat_map(Path::ancestors) {
+            match fs::symlink_metadata(ancestor) {
+                Ok(m) if m.file_type().is_symlink() || !m.is_dir() => {
+                    return Err("confined_writer_write_rejected");
+                }
+                Ok(_) => (),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+                Err(e) => return Err(write_error(e, false)),
+            }
+        }
         fs::create_dir(&dest).map_err(|e| write_error(e, true))?;
         for f in files {
             let p = dest.join(&f.path);
@@ -408,7 +421,7 @@ pub fn materialize(destination: &Path, files: &[File], dry: bool) -> Result<Valu
         }
     }
     Ok(
-        json!({"directory":dest,"files":files.iter().map(|f|&f.path).collect::<Vec<_>>(),"dryRun":dry}),
+        json!({"directory":directory,"files":files.iter().map(|f|&f.path).collect::<Vec<_>>(),"dryRun":dry}),
     )
 }
 /// Return local authoring output before resolving any Core target or credential.

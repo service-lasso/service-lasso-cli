@@ -47,3 +47,15 @@ Keep SHA-256 as established checksum verification only; no new trust semantics.
 Preserve the actual current Node source contract, including its empty admission
 catalog, rather than reviving obsolete package gate/helper machinery recorded in
 historical foundation prose.
+
+## Intermediate isolated proof
+
+The ordinary production catalog remains empty. A separate controlled example
+embeds one fixed source-owned test admission and exercises the same loader/writer;
+caller files or environment cannot change that admission. Twelve actual paired
+Node/Rust cases cover canonical bytes/layout, dry-run, collision/direct-destination
+redirects, mode/payload/metadata/archive tampering and self-admission refusal.
+Rust additionally rejects observable symlink ancestors before project writes;
+this preflight strengthens the existing Node writer and is not a concurrent
+ancestor replacement guarantee. Available bash, zsh and PowerShell helper trials
+all pass. Static completion snapshots are checked against the declared Node tree.
