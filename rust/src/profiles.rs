@@ -241,6 +241,7 @@ pub struct Target {
     pub url: Url,
     pub bearer: Option<String>,
     pub admin: Option<String>,
+    pub profile_admin: bool,
 }
 pub fn command(w: &[&str]) -> Result<bool> {
     if !matches!(w.first(), Some(&"config" | &"connection")) {
@@ -449,6 +450,7 @@ pub fn resolve(o: &Options) -> Result<Target> {
                 None
             },
             admin: if mode == "local-admin" { Some(t) } else { None },
+            profile_admin: mode == "local-admin",
         });
     }
     let url = Url::parse(&ordinary(o, &config()?)?).map_err(|_| "invalid_core_url")?;
@@ -457,7 +459,12 @@ pub fn resolve(o: &Options) -> Result<Target> {
     if (bearer.is_some() || admin.is_some()) && url.scheme() != "https" && !local(&url) {
         return Err("insecure_core_token_transport");
     }
-    Ok(Target { url, bearer, admin })
+    Ok(Target {
+        url,
+        bearer,
+        admin,
+        profile_admin: false,
+    })
 }
 
 #[cfg(test)]

@@ -1,0 +1,1 @@
+{"schemaVersion": 1, "templateRepository": "service-lasso/service-template", "templateCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "templateVersion": "1.2.3", "contractDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "catalogIdentity": "controlled-fixture/1.2.3", "origin": {"kind": "controlled-test-only"}}

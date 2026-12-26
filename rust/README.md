@@ -1,4 +1,4 @@
-# Rust service-lassoctl migration (#109–#111)
+# Rust service-lassoctl migration (#109–#113)
 
 Build with `cargo build --locked --manifest-path rust/Cargo.toml`. The executable
 is `rust/target/debug/service-lassoctl` (or your `CARGO_TARGET_DIR`), with no Node,
@@ -9,13 +9,14 @@ profiles and the complete Core read inventory: instance status/inspect; operator
 discovery/services/detail/availability/operation; logs, all five form kinds,
 graph, stack-runtime, health-samples, inbox/queue/audit; service list/operation.
 See `--help` and the root README for connection/profile authentication options.
-Mutation, local authoring, completion and distribution migration remain separate.
+Guarded mutation commands, local authoring and static completion are documented
+below. Distribution migration remains separate.
 
 New operator reads preserve the existing selection limits/defaults, explicit
 cursors and closed DTOs. They refuse malformed UTF8/duplicates/unsafe numbers,
 unknown fields, invalid availability/time/IDs and mismatched service selections;
 responses are capped at 262144 bytes. Older reads retain the 1 MiB cap. There is no
-automatic pagination. Every request is GET-only, bypasses environment proxies,
+automatic pagination. Read requests are GET-only, bypass environment proxies,
 refuses redirects and has a five-second timeout. HTTPS uses certificate validation.
 
 Both default and `--json` output match Node's two-space JSON, including numeric
@@ -38,3 +39,70 @@ compared byte-for-byte; failures compare exit, empty stdout, safe error codes an
 no credential/body leakage. These fixtures do not qualify production remotes,
 Windows/macOS Rust runtime, live migrations, publication or releases. Core's
 unchanged rust/api/tests/recovery.py remains a separately named integration proof.
+
+## Guarded mutations (#112)
+
+`operator preview <service> <action>` displays the validated public Core plan and
+its server-issued confirmation. `operator execute <service>` requires
+`--plan-id`, `--idempotency-key`, `--confirmation-id`, `--confirmation-response`,
+`--expected-revision` and `--confirm`. `operator run <service> <action> --confirm`
+obtains a bound available plan and uses its confirmation once with an OS-random
+key; it hides confirmation material. `operator cancel <operation> --confirm`
+reports Core's requested/unsupported/too-late result without inventing an outcome.
+
+Execute/run support `--wait --timeout <1..600 seconds>` (default 60); timeout
+requires wait. Polls bind the original operation/service/action/correlation and
+one total deadline. There is no mutation retry or implicit cancellation. Terminal
+failed/cancelled/unknown readbacks go to stdout with exit 1; succeeded/skipped
+exit 0. Transport failure leaves the outcome uncertain: inspect Core's operation
+history before submitting new work; explicit retries retain the original key.
+
+`service register` accepts the existing repo/tag/commit/manifest-hash/key flags
+and requires `--confirm`. Only registration sends the separate ordinary
+`SERVICE_LASSO_CLI_LOCAL_ADMIN_TOKEN`; shared local-admin profiles keep their
+header on all requests. `service remove <id> --confirm [--timeout <seconds>]`
+uses Core's closed retain-data form and bound preview, then waits for the original
+operation. Core alone chooses eligible artifacts; config/userdata/backups/logs
+and private recovery stay retained. An unavailable removal prints its safe form
+under `--json` and returns exit 1. Explicit preview alone may display the required
+server confirmation phrase. No credential or confirmation input appears in errors.
+
+The client sends fixed GET/POST routes, refuses retries and redirects, caps
+mutation inputs at 65536 bytes and JSON responses at 262144 bytes, and projects
+only known public preview/operation/cancellation/registration fields. It never
+fetches releases or installs/removes local files itself. Proof:
+`python3 rust/tests/mutation_contract.py --bin <absolute-executable>` compares
+actual Node/Rust HTTP behavior, plus native-only adversarial privacy checks.
+These are generated loopback fixtures, separate from real backend/platform,
+publication and release qualification. Existing Node packaging stays default.
+## Local authoring and static completion (#113)
+
+`service template` and `service init <id> --dry-run` report the existing template
+identity gate without creating a project. The ordinary template admission catalog
+is empty: a caller-authored local bundle or environment setting cannot enable
+production creation. Local roots must satisfy the checksum-bound source admission,
+closed metadata, archive inventory, payload bytes and mode contract first.
+
+The Rust materializer rejects existing destinations and observed redirected
+ancestors before writing, creates each file exclusively, preserves canonical
+admitted bytes and ignores ambient helper overrides. Ancestor checks are preflight
+checks; they do not establish concurrent hostile rename resistance. Controlled
+proof uses a separate example embedding one fixed fixture admission, never the
+ordinary executable's catalog.
+
+`completion bash|zsh|powershell` emits static source snapshots checked against the
+Node command declarations. It reads no Core/config/credential/dynamic identifier
+state. Regenerate after command changes with a Node build followed by
+`node scripts/rust-completion.mjs --write`; CI rejects stale snapshots.
+
+Additional isolated proofs:
+
+```
+cargo build --locked --manifest-path rust/Cargo.toml --example authoring_fixture
+python3 rust/tests/authoring_contract.py <absolute-target>/debug/examples/authoring_fixture
+node scripts/rust-completion.mjs
+python3 rust/tests/completion_contract.py
+```
+
+The authoring fixtures and available-shell trials do not admit a production
+template or qualify publication or untested operating systems.

@@ -1,12 +1,43 @@
+mod authoring;
+mod completion;
+mod mutations;
 mod output;
 mod profiles;
 mod reads;
 use reqwest::{Url, blocking::Client, redirect::Policy};
 use serde_json::Value;
-use std::{env, io::Read, process::ExitCode, time::Duration};
+use std::{
+    env,
+    io::Read,
+    process::ExitCode,
+    time::{Duration, Instant},
+};
 
-const HELP: &str = "service-lassoctl 0.1.0 (Rust read migration)\nUsage: service-lassoctl [--core-url <origin> | --connection <name> | --connections <file> --profile <name>] <command> [--json]\nCommands: config path|get core-url|set core-url <url>; connection list|set <name> <url>|use <name>; instance status|inspect; operator discovery|services|detail <id>|availability <id>|logs <id>|forms <id> <kind>|graph|stack-runtime [ids...]|health-samples <ids...>|inbox|queue|audit|operation <id>; service list|operation <id>\nAuthentication: SERVICE_LASSO_CORE_TOKEN (Bearer), SERVICE_LASSO_CLI_LOCAL_ADMIN_TOKEN (admin).";
+const HELP: &str = "service-lassoctl 0.1.0 (Rust migration)\nUsage: service-lassoctl [--core-url <origin> | --connection <name> | --connections <file> --profile <name>] <command> [--json]\nCommands: config path|get core-url|set core-url <url>; connection list|set <name> <url>|use <name>; instance status|inspect; operator discovery|services|detail <id>|availability <id>|logs <id>|forms <id> <kind>|graph|stack-runtime [ids...]|health-samples <ids...>|inbox|queue|audit|operation <id>|preview <id> <action>|execute <id> <flags> --confirm|run <id> <action> --confirm|cancel <operation> --confirm; completion bash|zsh|powershell; service template|init <id> [--directory <path>] [--name <name>] [--template-root <path>] [--dry-run]|list|operation <id>|register <flags> --confirm|remove <id> --confirm\nAuthentication: SERVICE_LASSO_CORE_TOKEN (Bearer), SERVICE_LASSO_CLI_LOCAL_ADMIN_TOKEN (admin).";
 type Result<T> = std::result::Result<T, &'static str>;
+const GLOBAL_VALUES: [&str; 5] = [
+    "--core-url",
+    "--connection",
+    "--connections",
+    "--profile",
+    "--token-env",
+];
+fn set_option(options: &mut profiles::Options, key: &str, value: String) -> Result<()> {
+    let slot = match key {
+        "--core-url" => &mut options.origin,
+        "--connection" => &mut options.connection,
+        "--connections" => &mut options.file,
+        "--profile" => &mut options.profile,
+        "--token-env" => &mut options.token_env,
+        _ => return Err("invalid_options"),
+    };
+    if slot.is_some() {
+        return Err("invalid_options");
+    }
+    *slot = Some(value);
+    Ok(())
+}
+
 fn token(name: &str) -> Result<Option<String>> {
     match env::var(name) {
         Ok(v) if v.is_empty() => Ok(None),
@@ -20,6 +51,7 @@ enum Failure {
     Code(&'static str),
     Http(u16),
     NonJson,
+    Mutation(mutations::Error),
 }
 impl From<&'static str> for Failure {
     fn from(code: &'static str) -> Self {
@@ -38,7 +70,9 @@ fn get(
     if let Some(t) = &target.bearer {
         request = request.bearer_auth(t);
     }
-    if let Some(t) = &target.admin {
+    if (target.profile_admin || path.starts_with("/api/operator/operations/"))
+        && let Some(t) = &target.admin
+    {
         request = request.header("x-service-lasso-admin-token", t);
     }
     let response = request.send().map_err(|_| "core_unreachable")?;
@@ -66,12 +100,140 @@ fn get(
         serde_json::from_slice(&body).map_err(|_| Failure::NonJson)?
     })
 }
+struct MutationHttp<'a> {
+    client: &'a Client,
+    target: &'a profiles::Target,
+}
+fn transport_error(code: &'static str, message: impl Into<String>) -> mutations::Error {
+    let mut error = mutations::Error::new(code, message);
+    if code == "core_unreachable" {
+        error.hint = Some(
+            "Set SERVICE_LASSO_CORE_URL or run `service-lassoctl config set core-url <url>`."
+                .into(),
+        );
+    }
+    error
+}
+impl mutations::Transport for MutationHttp<'_> {
+    fn request(
+        &mut self,
+        path: &str,
+        body: Option<&Value>,
+        deadline: Option<Instant>,
+        accept_conflict: bool,
+    ) -> mutations::Result<Value> {
+        let url = Url::parse(&(self.target.url.as_str().trim_end_matches('/').to_string() + path))
+            .map_err(|_| transport_error("invalid_core_url", "Invalid Core URL."))?;
+        let mut request = if let Some(body) = body {
+            let bytes = serde_json::to_vec(body)
+                .map_err(|_| transport_error("invalid_options", "Invalid command options."))?;
+            if bytes.len() > 65536 {
+                return Err(transport_error(
+                    "invalid_options",
+                    "Invalid command options.",
+                ));
+            }
+            self.client
+                .post(url)
+                .header("content-type", "application/json")
+                .body(bytes)
+        } else {
+            self.client.get(url)
+        }
+        .header("accept", "application/json");
+        if let Some(t) = &self.target.bearer {
+            request = request.bearer_auth(t);
+        }
+        if (self.target.profile_admin || path == "/api/runtime/actions/importService")
+            && let Some(t) = &self.target.admin
+        {
+            request = request.header("x-service-lasso-admin-token", t);
+        }
+        if let Some(deadline) = deadline {
+            let remaining = deadline
+                .checked_duration_since(Instant::now())
+                .ok_or_else(|| {
+                    transport_error(
+                        "operation_timeout",
+                        "Timed out waiting for the accepted Core operation.",
+                    )
+                })?;
+            request = request.timeout(remaining);
+        }
+        let unreachable =
+            || transport_error("core_unreachable", "Could not reach Service Lasso Core.");
+        let response = request.send().map_err(|_| unreachable())?;
+        if matches!(response.status().as_u16(), 301 | 302 | 303 | 307 | 308) {
+            return Err(unreachable());
+        }
+        if !response.status().is_success()
+            && !(accept_conflict && response.status().as_u16() == 409)
+        {
+            return Err(transport_error(
+                "core_api_error",
+                format!("Core returned HTTP {}.", response.status().as_u16()),
+            ));
+        }
+        let mut bytes = Vec::new();
+        response
+            .take(262145)
+            .read_to_end(&mut bytes)
+            .map_err(|_| unreachable())?;
+        if bytes.len() > 262144 || std::str::from_utf8(&bytes).is_err() {
+            return Err(transport_error(
+                "invalid_core_response",
+                "Core returned an invalid operator/v2 response.",
+            ));
+        }
+        if bytes.is_empty() {
+            return Ok(Value::Object(serde_json::Map::new()));
+        }
+        reads::parse_json(&bytes).map_err(|_| {
+            transport_error(
+                "invalid_core_response",
+                "Core returned a non-JSON response.",
+            )
+        })
+    }
+}
+struct Console;
+impl mutations::Sink for Console {
+    fn value(&mut self, value: &Value) {
+        println!("{}", output::json(value));
+    }
+    fn stdout(&mut self, text: &str) {
+        print!("{text}");
+    }
+    fn stderr(&mut self, text: &str) {
+        eprint!("{text}");
+    }
+}
 fn run() -> std::result::Result<(), Failure> {
-    let mut args = env::args().skip(1);
+    let arguments = env::args_os()
+        .skip(1)
+        .map(|s| {
+            s.into_string()
+                .map_err(|_| Failure::Code("invalid_options"))
+        })
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    let mut args = arguments.into_iter();
+    let mut json_mode = false;
     let mut words = Vec::new();
     let mut options = profiles::Options::default();
     while let Some(arg) = args.next() {
         match arg.as_str() {
+            "--directory" | "--name" | "--template-root"
+                if words.first().map(String::as_str) == Some("service")
+                    && words.get(1).map(String::as_str) == Some("init")
+                    && args.as_slice().first().is_none_or(|word| {
+                        let key = word.split_once('=').map_or(word.as_str(), |(key, _)| key);
+                        !GLOBAL_VALUES.contains(&key)
+                    }) =>
+            {
+                // Local option values are literal; parent options are extracted first, as in Node.
+                words.push(arg);
+                words.push(args.next().ok_or("invalid_options")?);
+            }
             "--help" | "-h" => {
                 println!("{HELP}");
                 return Ok(());
@@ -80,37 +242,77 @@ fn run() -> std::result::Result<(), Failure> {
                 println!("0.1.0");
                 return Ok(());
             }
-            "--core-url" | "--connection" | "--connections" | "--profile" | "--token-env" => {
-                let slot = match arg.as_str() {
-                    "--core-url" => &mut options.origin,
-                    "--connection" => &mut options.connection,
-                    "--connections" => &mut options.file,
-                    "--profile" => &mut options.profile,
-                    _ => &mut options.token_env,
-                };
-                if slot.is_some() {
-                    return Err("invalid_options".into());
-                }
-                *slot = Some(args.next().ok_or("invalid_options")?);
+            key if GLOBAL_VALUES.contains(&key) => {
+                set_option(&mut options, key, args.next().ok_or("invalid_options")?)?;
             }
-            "--json" => (),
+            value
+                if value
+                    .split_once('=')
+                    .is_some_and(|(key, _)| GLOBAL_VALUES.contains(&key)) =>
+            {
+                let (key, value) = value.split_once('=').ok_or("invalid_options")?;
+                set_option(&mut options, key, value.to_owned())?;
+            }
+            "--" if words.first().map(String::as_str) == Some("completion")
+                || words.first().map(String::as_str) == Some("service")
+                    && matches!(words.get(1).map(String::as_str), Some("init" | "template")) =>
+            {
+                words.push(arg);
+                words.extend(args);
+                break;
+            }
+            "--json" => json_mode = true,
             _ => words.push(arg),
         }
     }
     let refs: Vec<&str> = words.iter().map(String::as_str).collect();
+    if refs.first() == Some(&"completion") {
+        let mut shells = refs[1..].to_vec();
+        if let Some(at) = shells.iter().position(|s| *s == "--") {
+            shells.remove(at);
+        }
+        if shells.len() != 1 || json_mode {
+            return Err("invalid_options".into());
+        }
+        print!("{}", completion::source(shells[0])?);
+        return Ok(());
+    }
+    if let Some(value) = authoring::command(&words)? {
+        println!("{}", output::json(&value));
+        return Ok(());
+    }
     if profiles::command(&refs)? {
         return Ok(());
     }
-    let selection = reads::command(&words)?;
+    let mutation = mutations::parse(&words, json_mode).map_err(Failure::Mutation)?;
+    let selection = if mutation.is_none() {
+        Some(reads::command(&words)?)
+    } else {
+        None
+    };
     let target = profiles::resolve(&options)?;
     let client = Client::builder()
         .no_proxy()
+        .retry(reqwest::retry::never())
         .redirect(Policy::none())
         .connect_timeout(Duration::from_secs(2))
         .timeout(Duration::from_secs(5))
         .build()
         .map_err(|_| "core_unreachable")?;
-    let data = if matches!(selection.kind, reads::Kind::Inspect) {
+    if let Some(command) = mutation {
+        mutations::execute(
+            command,
+            &mut MutationHttp {
+                client: &client,
+                target: &target,
+            },
+            &mut Console,
+        )
+        .map_err(Failure::Mutation)?;
+        return Ok(());
+    }
+    let selection = selection.unwrap();
+    let mut data = if matches!(selection.kind, reads::Kind::Inspect) {
         let mut result = serde_json::Map::new();
         for (key, path) in ["health", "instance", "capabilities"]
             .iter()
@@ -127,6 +329,25 @@ fn run() -> std::result::Result<(), Failure> {
         let v = get(&client, &target, &selection.paths[0], selection.strict())?;
         reads::admit(v, &selection.kind)?
     };
+    if words.len() == 3 && words[0] == "operator" && words[1] == "operation" {
+        data = mutations::operation_read(&data).map_err(Failure::Mutation)?;
+        if data["operation"]["operationId"] != words[2] {
+            return Err(Failure::Mutation(mutations::Error::new(
+                "invalid_core_response",
+                "Core returned an invalid operator execution response.",
+            )));
+        }
+    }
+    if words.len() == 3 && words[0] == "service" && words[1] == "operation" {
+        data = mutations::registration_read(&serde_json::json!({"operation":data}))
+            .map_err(Failure::Mutation)?;
+        if data["id"] != words[2] {
+            return Err(Failure::Mutation(mutations::Error::new(
+                "invalid_core_response",
+                "Core returned an invalid service-registration operation response.",
+            )));
+        }
+    }
     println!("{}", output::json(&data));
     Ok(())
 }
@@ -135,6 +356,12 @@ fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(failure) => {
             match failure {
+                Failure::Mutation(error) => {
+                    eprintln!("Error [{}]: {}", error.code, error.message);
+                    if let Some(hint) = error.hint {
+                        eprintln!("Hint: {hint}");
+                    }
+                }
                 Failure::NonJson => {
                     eprintln!("Error [invalid_core_response]: Core returned a non-JSON response.")
                 }
@@ -143,6 +370,22 @@ fn main() -> ExitCode {
                 }
                 Failure::Code(code) => {
                     let message = match code {
+                        "invalid_service_id" => {
+                            "Service id must use lowercase letters, numbers, and hyphens (2-64 characters)."
+                        }
+                        "template_identity_unavailable" => {
+                            "No accepted immutable service-template identity is available; project creation is blocked until the template owner publishes and accepts the checksum-bound candidate."
+                        }
+                        "invalid_template_bundle" => {
+                            "The local template bundle did not satisfy the accepted metadata, archive and payload contract."
+                        }
+                        "unsupported_completion_shell" => "Choose powershell, bash, or zsh.",
+                        code if code.starts_with("confined_writer_") => {
+                            "The project destination could not be created through the confined writer."
+                        }
+                        "unsafe_scaffold_destination" => {
+                            "The project destination could not be created through the confined writer."
+                        }
                         "invalid_operator_selection" => "Invalid operator read selection.",
                         "invalid_core_response" => "Core returned an invalid operator/v2 response.",
                         "core_unreachable" => "Could not reach Service Lasso Core.",
