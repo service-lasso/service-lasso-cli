@@ -199,6 +199,14 @@ fn run() -> std::result::Result<(), Failure> {
     let mut options = profiles::Options::default();
     while let Some(arg) = args.next() {
         match arg.as_str() {
+            "--directory" | "--name" | "--template-root"
+                if words.first().map(String::as_str) == Some("service")
+                    && words.get(1).map(String::as_str) == Some("init") =>
+            {
+                // A local value remains literal even when it spells a global flag.
+                words.push(arg);
+                words.push(args.next().ok_or("invalid_options")?);
+            }
             "--help" | "-h" => {
                 println!("{HELP}");
                 return Ok(());
@@ -220,16 +228,25 @@ fn run() -> std::result::Result<(), Failure> {
                 }
                 *slot = Some(args.next().ok_or("invalid_options")?);
             }
+            "--" => {
+                words.push(arg);
+                words.extend(args);
+                break;
+            }
             "--json" => json_mode = true,
             _ => words.push(arg),
         }
     }
     let refs: Vec<&str> = words.iter().map(String::as_str).collect();
     if refs.first() == Some(&"completion") {
-        if refs.len() != 2 || json_mode {
+        let mut shells = refs[1..].to_vec();
+        if let Some(at) = shells.iter().position(|s| *s == "--") {
+            shells.remove(at);
+        }
+        if shells.len() != 1 || json_mode {
             return Err("invalid_options".into());
         }
-        print!("{}", completion::source(refs[1])?);
+        print!("{}", completion::source(shells[0])?);
         return Ok(());
     }
     if let Some(value) = authoring::command(&words)? {

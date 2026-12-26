@@ -432,27 +432,36 @@ pub fn command(args: &[String]) -> Result<Option<Value>> {
         return Ok(None);
     }
     if args[1] == "template" {
-        if args.len() != 2 {
+        if !args[2..].is_empty() && args[2..] != ["--"] {
             return Err("invalid_options");
         }
         return preview("template-preview", Path::new("service-template-preview")).map(Some);
     }
-    let id = args.get(2).ok_or("invalid_options")?;
-    validate_id(id)?;
+    let mut id = None;
     let mut directory = None;
     let mut name = None;
     let mut root = None;
     let mut dry = false;
-    let mut i = 3;
+    let mut options = true;
+    let mut i = 2;
     while i < args.len() {
         let arg = &args[i];
+        if options && arg == "--" {
+            options = false;
+            i += 1;
+            continue;
+        }
+        if !options || !arg.starts_with('-') {
+            if id.replace(arg.as_str()).is_some() {
+                return Err("invalid_options");
+            }
+            i += 1;
+            continue;
+        }
         let (key, inline) = arg
             .split_once('=')
             .map_or((arg.as_str(), None), |(k, v)| (k, Some(v)));
         if key == "--dry-run" && inline.is_none() {
-            if dry {
-                return Err("invalid_options");
-            }
             dry = true;
             i += 1;
             continue;
@@ -463,9 +472,6 @@ pub fn command(args: &[String]) -> Result<Option<Value>> {
             "--template-root" => &mut root,
             _ => return Err("invalid_options"),
         };
-        if slot.is_some() {
-            return Err("invalid_options");
-        }
         let value = if let Some(v) = inline {
             v.to_owned()
         } else {
@@ -475,6 +481,8 @@ pub fn command(args: &[String]) -> Result<Option<Value>> {
         *slot = Some(value);
         i += 1;
     }
+    let id = id.ok_or("invalid_options")?;
+    validate_id(id)?;
     let directory = directory.unwrap_or_else(|| format!("lasso-{id}"));
     if let Some(root) = root {
         let files = load(Path::new(&root), &[])?;

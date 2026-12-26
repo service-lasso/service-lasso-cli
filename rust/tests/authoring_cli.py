@@ -26,6 +26,12 @@ with tempfile.TemporaryDirectory(prefix='cli113-local-') as temp:
   count+=1
  for words in [
   ['service','template'],['service','template','--json'],
+  ['service','template','--'],['service','init','valid-id','--dry-run','--'],
+  ['service','init','--dry-run','valid-id'],['service','init','--dry-run','--','valid-id'],
+  ['service','init','valid-id','--dry-run','--directory','first','--directory','project'],
+  ['service','init','valid-id','--dry-run','--dry-run'],
+  *[['service','init','valid-id','--name',v,'--dry-run'] for v in ('--','--json','--help','--core-url')],
+  ['service','init','valid-id','--directory','--','--dry-run'],
   ['service','init','example-service','--dry-run'],
   ['service','init','example-service','--dry-run','--json'],
   ['service','init','example-service','--directory','new/../project','--dry-run'],
@@ -34,14 +40,16 @@ with tempfile.TemporaryDirectory(prefix='cli113-local-') as temp:
  for id_ in ('a','Bad_ID','../escape','a'*65):pair(['service','init',id_,'--dry-run'],'invalid_service_id')
  pair(['service','init','example-service'],'template_identity_unavailable')
  pair(['service','init','example-service','--template-root',str(root/'absent')],'invalid_template_bundle')
+ pair(['service','init','example-service','--template-root','--core-url'],'invalid_template_bundle')
  pair(['service','init','example-service','--template-root',str(bundle)],'template_identity_unavailable')
  pair(['service','init','example-service','--template-root',str(bundle),'--dry-run'],'template_identity_unavailable')
- for words in (['completion'],['completion','bash','extra'],['completion','bash','--json'],['service','init'],['service','template','--dry-run'],['service','init','example-service','--unknown']):
+ for words in (['completion'],['completion','bash','extra'],['completion','bash','--json'],['service','init'],['service','template','--dry-run'],['service','init','example-service','--unknown'],['completion','--','bash','--json'],['service','init','valid-id','--','--dry-run'],['service','template','--','--json']):
   for executable in ([node,str(repo/'dist/index.js')],[str(binary)]):
    r=subprocess.run(executable+words,cwd=root,env=env,capture_output=True,text=True,timeout=15)
    assert r.returncode==1 and not r.stdout and 'private invalid' not in r.stderr,(words,r.stdout,r.stderr)
   count+=1
  for shell in ('bash','zsh','powershell'):pair(['completion',shell])
  pair(['completion','fish'],'unsupported_completion_shell')
+ for shell in ('bash','zsh','powershell'):pair(['completion','--',shell]);pair(['completion',shell,'--'])
  assert not any((root/name).exists()for name in ('lasso-example-service','service-template-preview','project','absolute','new'))
 print('PASS',count,'ordinary local authoring/completion comparisons; no Core/config/credential dependency')
