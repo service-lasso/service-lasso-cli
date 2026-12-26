@@ -100,6 +100,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if body.get('actionId')=='service_remove_retain_data':result['actionId']='service_remove_retain_data'
             active_action=result['actionId']
             accepted=dict(kind='accepted',operation=result)
+            if mode=='wrong-initial-service':result.update(serviceId='foreign',targets=['foreign'])
+            if mode=='wrong-initial-action':result['actionId']='service_stop'
+            if mode=='wrong-initial-kind':accepted['kind']='not-accepted'
+
             if mode=='private-accepted':accepted['privateDebug']=secret;result['privateDebug']=admin
             return self.send(accepted)
         if self.path.endswith('/cancel'):
@@ -208,8 +212,21 @@ with tempfile.TemporaryDirectory() as home:
             assert secret not in result.stdout+result.stderr and admin not in result.stdout+result.stderr,result
             assert 'privateDebug' not in result.stdout
             checks+=1;privacy_checks+=1
+        receipt_cases=[]
+        for wait in [[],['--wait','--timeout','1']]:
+            receipt_cases += [(execute+['--confirm',*wait],case) for case in ['wrong-initial-service','wrong-initial-kind']]
+            receipt_cases += [(['operator','run','demo','service_start','--confirm',*wait],case) for case in ['wrong-initial-service','wrong-initial-action','wrong-initial-kind']]
+        receipt_cases += [(['service','remove','demo','--confirm','--timeout','1'],case) for case in ['wrong-initial-service','wrong-initial-action','wrong-initial-kind']]
+        for argv,case in receipt_cases:
+            mode=case;before=len(calls)
+            result=subprocess.run([str(args.bin.resolve()),'--core-url',origin,*argv,'--json'],env=environment,cwd=home,capture_output=True,text=True,timeout=8)
+            assert result.returncode==1 and not result.stdout and '[invalid_core_response]' in result.stderr,(argv,case,result)
+            batch=calls[before:]
+            assert sum(c[0]=='POST' and c[1].endswith('/execute') for c in batch)==1
+            assert not any(c[1].startswith('/api/operator/v2/operations/') for c in batch),(argv,case,batch)
+            checks+=1;privacy_checks+=1
         invalid=subprocess.run([str(args.bin.resolve()).encode(),b'private-confirmation-\xff'],env=environment,cwd=home,capture_output=True,timeout=8)
         assert invalid.returncode==1 and not invalid.stdout and b'private-confirmation' not in invalid.stderr
         checks+=1;privacy_checks+=1
 server.shutdown()
-print(f'PASS: {checks-privacy_checks} guarded mutation contract cases against '+('/'.join(name for name,_ in clients))+f'; {privacy_checks} Rust-only privacy cases')
+print(f'PASS: {checks-privacy_checks} guarded mutation contract cases against '+('/'.join(name for name,_ in clients))+f'; {privacy_checks} Rust-only privacy/receipt-binding cases')

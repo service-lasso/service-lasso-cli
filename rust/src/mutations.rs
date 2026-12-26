@@ -481,8 +481,8 @@ fn timeout(id: &str) -> Error {
     ));
     e
 }
-fn wait(t: &mut impl Transport, initial: &Value, seconds: u64) -> Result<Value> {
-    let first = project_operation(initial)?;
+fn wait(t: &mut impl Transport, initial: &Accepted, seconds: u64) -> Result<Value> {
+    let first = initial.operation.clone();
     let id = first["operationId"].as_str().unwrap();
     if !(8..=200).contains(&id.len())
         || !id
@@ -540,9 +540,14 @@ fn wait(t: &mut impl Transport, initial: &Value, seconds: u64) -> Result<Value> 
 pub fn operation_read(v: &Value) -> Result<Value> {
     Ok(json!({"operation":project_operation(v)?}))
 }
-fn accepted_record(v: &Value) -> Result<Value> {
+struct Accepted {
+    operation: Value,
+}
+fn accepted_record(v: &Value, target: &str, action: Option<&str>) -> Result<Accepted> {
     check(v["kind"] == "accepted")?;
-    Ok(json!({"kind":"accepted","operation":project_operation(v)?}))
+    let operation = project_operation(v)?;
+    check(operation["serviceId"] == target && action.is_none_or(|a| operation["actionId"] == a))?;
+    Ok(Accepted { operation })
 }
 fn cancel_record(v: &Value, operation: &str) -> Result<Value> {
     check(
@@ -560,9 +565,12 @@ fn emit_execution(
     sink: &mut impl Sink,
     accepted: Value,
     seconds: Option<u64>,
+    target: &str,
+    action: Option<&str>,
 ) -> Result<()> {
+    let accepted = accepted_record(&accepted, target, action)?;
     let Some(seconds) = seconds else {
-        sink.value(&accepted_record(&accepted)?);
+        sink.value(&json!({"kind":"accepted","operation":accepted.operation}));
         return Ok(());
     };
     let result = wait(t, &accepted, seconds)?;
@@ -905,7 +913,7 @@ pub fn execute(command: Command, t: &mut impl Transport, sink: &mut impl Sink) -
         } => {
             let path = service_path(&service)?;
             let accepted = operator(t, &format!("{path}/execute"), Some(&body), None)?;
-            emit_execution(t, sink, accepted, seconds)?;
+            emit_execution(t, sink, accepted, seconds, &service, None)?;
         }
         Command::Run {
             service: target,
@@ -951,7 +959,7 @@ pub fn execute(command: Command, t: &mut impl Transport, sink: &mut impl Sink) -
             ));
             let body = json!({"planId":preview["planId"],"idempotencyKey":fresh_key()?,"expectedRevision":preview["expectedRevision"],"confirmationId":preview["confirmation"]["id"],"confirmationResponse":preview["confirmation"]["phraseKey"]});
             let accepted = operator(t, &format!("{path}/execute"), Some(&body), None)?;
-            emit_execution(t, sink, accepted, seconds)?;
+            emit_execution(t, sink, accepted, seconds, &target, Some(&action))?;
         }
         Command::Cancel { operation } => {
             let value = operator(
@@ -1082,6 +1090,7 @@ pub fn execute(command: Command, t: &mut impl Transport, sink: &mut impl Sink) -
                 ),
                 None,
             )?;
+            let accepted = accepted_record(&accepted, &target, Some("service_remove_retain_data"))?;
             let result = wait(t, &accepted, seconds)?;
             if json_mode {
                 sink.value(&json!({"serviceId":form["serviceId"],"categories":form["categories"],"preview":safe_preview,"operation":result["operation"]}));

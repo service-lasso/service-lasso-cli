@@ -71,6 +71,9 @@ fn preview() -> Value {
 fn operation(status: &str) -> Value {
     json!({"operation":{"operationId":"operation-fixture-1","actionId":"service_start","serviceId":"demo","targets":["demo"],"status":status,"phase":"phase-1","outcome":if status=="running"{Value::Null}else{json!(status)},"correlationId":"correlation-1","createdAt":"2030-01-01T00:00:00.000Z","updatedAt":"2030-01-01T00:00:00.000Z","expiresAt":"2030-01-02T00:00:00.000Z","cancellationSupported":false,"private":"do-not-project"}})
 }
+fn accepted(status: &str) -> Value {
+    json!({"kind":"accepted","operation":operation(status)["operation"]})
+}
 #[test]
 fn missing_confirmation_and_invalid_timeout_are_local() {
     for words in [
@@ -173,7 +176,7 @@ fn explicit_preview_projects_only_validated_public_fields() {
 #[test]
 fn bounded_wait_polls_only_original_identity_and_projects_terminal_record() {
     let mut http = Http::new(vec![
-        envelope(operation("running")),
+        envelope(accepted("running")),
         envelope(operation("running")),
         envelope(operation("succeeded")),
     ]);
@@ -194,7 +197,7 @@ fn bounded_wait_polls_only_original_identity_and_projects_terminal_record() {
 fn wrong_operation_correlation_fails_without_resubmission() {
     let mut changed = operation("succeeded");
     changed["operation"]["correlationId"] = json!("foreign");
-    let mut http = Http::new(vec![envelope(operation("running")), envelope(changed)]);
+    let mut http = Http::new(vec![envelope(accepted("running")), envelope(changed)]);
     let mut out = Output::default();
     let e = mutations::execute(
         Command::Execute {
@@ -255,7 +258,7 @@ fn malformed_capability_and_contradictory_removal_availability_never_dispatch() 
 #[test]
 fn unknown_terminal_is_reported_without_any_resubmission() {
     let mut http = Http::new(vec![
-        envelope(operation("running")),
+        envelope(accepted("running")),
         envelope(operation("unknown_after_crash")),
     ]);
     let mut out = Output::default();
@@ -273,4 +276,66 @@ fn unknown_terminal_is_reported_without_any_resubmission() {
     assert_eq!(out.values[0]["operation"]["outcome"], "unknown_after_crash");
     assert_eq!(http.calls.len(), 2);
     assert_eq!(http.calls.iter().filter(|c| c.1.is_some()).count(), 1);
+}
+
+#[test]
+fn initial_execute_receipt_is_admitted_before_output_or_poll() {
+    for seconds in [None, Some(1)] {
+        for wrong_kind in [false, true] {
+            let mut response = accepted("running");
+            if wrong_kind {
+                response["kind"] = json!("other");
+            } else {
+                response["operation"]["serviceId"] = json!("foreign");
+                response["operation"]["targets"] = json!(["foreign"]);
+            }
+            let mut http = Http::new(vec![envelope(response)]);
+            let mut out = Output::default();
+            let error = mutations::execute(
+                Command::Execute {
+                    service: "demo".into(),
+                    body: json!({"idempotencyKey":"original"}),
+                    seconds,
+                },
+                &mut http,
+                &mut out,
+            )
+            .unwrap_err();
+            assert_eq!(error.code, "invalid_core_response");
+            assert_eq!(http.calls.len(), 1);
+            assert!(out.values.is_empty());
+        }
+    }
+}
+#[test]
+fn known_run_action_is_bound_in_initial_receipt_before_poll() {
+    for seconds in [None, Some(1)] {
+        let mut swapped = accepted("running");
+        swapped["operation"]["actionId"] = json!("service_stop");
+        let mut http = Http::new(vec![
+            envelope(availability()),
+            envelope(preview()),
+            envelope(swapped),
+        ]);
+        let mut out = Output::default();
+        let error = mutations::execute(
+            Command::Run {
+                service: "demo".into(),
+                action: "service_start".into(),
+                seconds,
+            },
+            &mut http,
+            &mut out,
+        )
+        .unwrap_err();
+        assert_eq!(error.code, "invalid_core_response");
+        assert_eq!(http.calls.len(), 3);
+        assert!(out.values.is_empty());
+        assert!(
+            !http
+                .calls
+                .iter()
+                .any(|c| c.0.starts_with("/api/operator/v2/operations/"))
+        );
+    }
 }

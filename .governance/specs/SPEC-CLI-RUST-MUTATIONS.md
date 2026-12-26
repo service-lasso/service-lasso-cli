@@ -116,3 +116,16 @@ receipts are retained in ../_verification/cli112/candidate-proof.log outside Git
 These are generated executable HTTP fixtures, not production/native-platform,
 published package, live migration or GA qualification. Distinct exact-head review,
 required hosted checks, merge and exact integrated proof/closure remain pending.
+
+## Distinct review correction: initial accepted receipt custody
+
+Review of a61b03b found that initial accepted receipts were internally valid but
+not bound to the requested service/action before wait, and wait did not require
+kind accepted. A private Accepted type now admits kind plus requested service
+and, for run/removal, the known action before any output or first poll. Wait only
+accepts this admitted type. Explicit execute binds the service without inventing
+an action absent from its public request. Valid-looking foreign initial service,
+action and kind receipts now return failure with no operation polls or success.
+Ten Rust module tests and49 paired mutation cases plus19 native privacy/binding
+cases pass after the correction; the prior six-case privacy receipt remains
+historical. No Core request field or authority was added.
