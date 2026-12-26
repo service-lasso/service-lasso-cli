@@ -226,7 +226,7 @@ fn run() -> std::result::Result<(), Failure> {
     }
     let refs: Vec<&str> = words.iter().map(String::as_str).collect();
     if refs.first() == Some(&"completion") {
-        if refs.len() != 2 {
+        if refs.len() != 2 || json_mode {
             return Err("invalid_options".into());
         }
         print!("{}", completion::source(refs[1])?);

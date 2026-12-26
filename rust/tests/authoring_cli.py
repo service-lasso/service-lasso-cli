@@ -36,6 +36,11 @@ with tempfile.TemporaryDirectory(prefix='cli113-local-') as temp:
  pair(['service','init','example-service','--template-root',str(root/'absent')],'invalid_template_bundle')
  pair(['service','init','example-service','--template-root',str(bundle)],'template_identity_unavailable')
  pair(['service','init','example-service','--template-root',str(bundle),'--dry-run'],'template_identity_unavailable')
+ for words in (['completion'],['completion','bash','extra'],['completion','bash','--json'],['service','init'],['service','template','--dry-run'],['service','init','example-service','--unknown']):
+  for executable in ([node,str(repo/'dist/index.js')],[str(binary)]):
+   r=subprocess.run(executable+words,cwd=root,env=env,capture_output=True,text=True,timeout=15)
+   assert r.returncode==1 and not r.stdout and 'private invalid' not in r.stderr,(words,r.stdout,r.stderr)
+  count+=1
  for shell in ('bash','zsh','powershell'):pair(['completion',shell])
  pair(['completion','fish'],'unsupported_completion_shell')
  assert not any((root/name).exists()for name in ('lasso-example-service','service-template-preview','project','absolute','new'))
