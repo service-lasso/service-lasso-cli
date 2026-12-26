@@ -106,3 +106,56 @@ python3 rust/tests/completion_contract.py
 
 The authoring fixtures and available-shell trials do not admit a production
 template or qualify publication or untested operating systems.
+
+## Explicit Rust archive qualification (#114)
+
+The existing Node SEA/portable publisher remains the distribution default. The
+separate Rust recipe builds from a clean exact commit and locked Cargo inputs:
+
+```
+python3 -B scripts/package-rust.py --output /absolute/new-artifacts --version 0.1.0-dev.SHA7 --source-sha SHA40 --target linux-x64 --target-dir /absolute/private-target
+```
+
+Use one of `linux-x64`, `linux-arm64`, `win32-x64`, `win32-arm64`,
+`darwin-x64` or `darwin-arm64` on a matching host. The output is a canonical
+`service-lassoctl-VERSION-TARGET.tar.gz` or Windows `.zip`, `candidate.json` and
+`SHA256SUMS.txt`. The archive has exactly the native executable and
+`provenance.json`. Provenance records version, source, target, Rust toolchain,
+Cargo lock and exact executable digest. The version is fixed at compile time;
+a runtime `SERVICE_LASSO_CANDIDATE_VERSION` cannot replace it.
+
+Verify with explicit producer-selected identity before extracting or launching:
+
+```
+python3 -B scripts/smoke-rust.py --directory /absolute/artifacts --expected-version VERSION --expected-source-sha SHA40 --expected-target linux-x64 --expected-archive-sha256 SHA256
+```
+
+This checks complete inventory, headers/architecture, metadata, bytes, sizes and
+modes, then launches the held extracted client with empty PATH and private HOME.
+The generated HTTP recipient and authoring/completion checks require no Node or
+Go in the client environment. Host OS ABI libraries remain ordinary prerequisites.
+
+The matching-host recipe composes two versions with the actual reviewed Core
+catalog and native launcher:
+
+```
+python3 -B rust/tests/package_workflow.py --expected-target linux-x64 --output /absolute/new-proof --target-dir /absolute/private-target --core-source /absolute/pinned-core --expected-core-revision CORE_SHA40 --core-target-dir /absolute/private-core-target
+```
+
+It checks archive/input/native-header refusals, generated offline preparation,
+actual catalog validation/reuse, tampered archive and matching-but-altered receipt
+refusal, and relaunch of the retained prior artifact after failed replacement.
+The catalog selection change is explicit in a disposable fixture; it is not an
+automatic updater or live rollback. Production catalog admission continues to use
+its externally selected SHA-256 pin. The isolated signature example generates an
+ephemeral Ed25519 key and verifies exact digest evidence, wrong-key rejection and
+changed-payload rejection. No production key or second catalog trust mechanism is
+created. Fixture preparation is separate from public Rust release acquisition.
+
+The six-host Rust archive workflow retains qualification evidence as CI artifacts.
+It does not create a tag, publish a release, update a production catalog, or change
+the installed default. Actual platform claims require that platform's passing job.
+
+The qualification driver requires the declared matrix target and refuses a host
+mismatch before Git/build work. A negative trial with empty PATH verifies no
+archive or target cache is produced under a mismatched label.

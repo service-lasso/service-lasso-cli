@@ -1,0 +1,59 @@
+name: Rust archive qualification
+on:
+  pull_request:
+    branches: [develop]
+  push:
+    branches: [develop]
+permissions:
+  contents: read
+jobs:
+  rust-package:
+    name: Rust archive (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {target: linux-x64, os: ubuntu-latest, triple: x86_64-unknown-linux-gnu}
+          - {target: linux-arm64, os: ubuntu-24.04-arm, triple: aarch64-unknown-linux-gnu}
+          - {target: win32-x64, os: windows-latest, triple: x86_64-pc-windows-msvc}
+          - {target: win32-arm64, os: windows-11-arm, triple: aarch64-pc-windows-msvc}
+          - {target: darwin-arm64, os: macos-15, triple: aarch64-apple-darwin}
+          - {target: darwin-x64, os: macos-15-intel, triple: x86_64-apple-darwin}
+    defaults:
+      run:
+        shell: bash
+        working-directory: cli
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          path: cli
+          persist-credentials: false
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          repository: service-lasso/service-lasso
+          ref: 8b87e90ca6dfb1caac03e41473a48206ccc7985d
+          path: core
+          persist-credentials: false
+      - name: Prepare exact native target
+        run: |
+          rustc --version
+          cargo --version
+          python3 --version
+          rustup target add '${{ matrix.triple }}'
+      - name: Qualify archives, detached fixture digests and offline catalog launch
+        run: |
+          python3 -B rust/tests/package_workflow.py --expected-target "${{ matrix.target }}" --output "$RUNNER_TEMP/cli114-proof" --target-dir "$RUNNER_TEMP/cli114-target" --core-source "$GITHUB_WORKSPACE/core" --expected-core-revision 8b87e90ca6dfb1caac03e41473a48206ccc7985d --core-target-dir "$RUNNER_TEMP/cli114-core-target"
+      - name: Retain qualification artifacts and failure evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: rust-qualification-${{ matrix.target }}
+          path: |
+            ${{ runner.temp }}/cli114-proof/qualification.json
+            ${{ runner.temp }}/cli114-proof/*-fixture-signature.json
+            ${{ runner.temp }}/cli114-proof/first/*
+            ${{ runner.temp }}/cli114-proof/next/*
+          if-no-files-found: error
+          retention-days: 14
