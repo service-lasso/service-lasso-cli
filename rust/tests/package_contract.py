@@ -46,7 +46,8 @@ with tempfile.TemporaryDirectory(prefix='cli114-negative-') as home:
  refusal('extra-member',forged([(name,raw,0o755),('provenance.json',provenance,0o644),('extra',b'not-admitted',0o644)]),'unsafe_archive_entry',True)
  refusal('duplicate-member',forged([(name,raw,0o755),(name,raw,0o755)]),'unsafe_archive_entry',True)
  refusal('unsafe-mode',forged([(name,raw,0o777),('provenance.json',provenance,0o644)]),'payload_identity_mismatch',True)
- refusal('missing-member',forged([(name,raw,0o755)]),'archive_inventory_mismatch',True)
+ # ZIP checks its closed two-member count before the common inventory check.
+ refusal('missing-member',forged([(name,raw,0o755)]),'unsafe_archive_entry'if a.expected_target.startswith('win32-')else'archive_inventory_mismatch',True)
  refusal('truncated',lambda case,c:payload(case,c,b'not an archive'),forged_pin=True)
  if os.name!='nt':
   def redirected(case,c):
