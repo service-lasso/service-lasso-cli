@@ -329,6 +329,16 @@ number and key-order rules. Redirect denial reports core_unreachable without
 credential replay. `rust/tests/read_parity.py` compares actual Node/Rust processes
 for every Core read command; local authoring/mutation/packaging remain separate.
 
+### Rust guarded mutations (#112)
+
+The parallel Rust executable supports `operator preview`, confirmed
+`execute`, `run` and `cancel`, bounded `--wait --timeout`, released-service
+registration and retain-data removal. Commands consume Core's exact plan,
+confirmation, revision, idempotency and operation authority. They never retry a
+mutation or turn uncertain transport/unknown completion into success. See
+`rust/README.md` for flags, failure readbacks and the isolated proof command.
+The separate ordinary local-admin credential is registration-only; shared local
+profiles retain their auth mode. Node distribution and release defaults remain.
 ### Rust local authoring and completion (#113)
 
 The parallel Rust executable preserves the template identity gate for
