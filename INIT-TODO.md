@@ -20,3 +20,6 @@
 
 ## CLI #110 Rust profiles
 SPEC-CLI-RUST-PROFILES R110-1..5: compatible private saved configuration, shared TUI profile admission, environment-only credentials and hermetic transport denial proofs. No live migration/publication.
+
+## Rust CLI #111 read parity
+Active SPEC-CLI-RUST-READ-PARITY R111-1..5 ports complete Core read command inventory, closed operator DTO admission and machine output with actual Node/Rust hermetic comparison. No mutation or publication authority.

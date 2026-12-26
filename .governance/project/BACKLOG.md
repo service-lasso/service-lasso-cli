@@ -25,3 +25,6 @@ Comparison with the TUI and Service Admin: [service-lasso-tui parity matrix](htt
 compatible precedence/shared TUI schema, environment-only authentication and
 HTTPS/redirect/redaction boundaries. Source/isolated proof implemented; distinct
 exact-candidate review and required develop checks/merge/postmerge closure pending.
+
+## Rust CLI #111 read parity
+Active SPEC-CLI-RUST-READ-PARITY R111-1..5 ports complete Core read command inventory, closed operator DTO admission and machine output with actual Node/Rust hermetic comparison. No mutation or publication authority.
