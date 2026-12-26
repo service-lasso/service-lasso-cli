@@ -27,3 +27,7 @@ CLI #95 / SPEC-CLI-SHARED-PROFILE shares the existing TUI metadata-only connecti
 file read-only, preserving environment-only credentials and explicit auth identity.
 CLI #92 provides bounded waits and a confirmed one-step operator flow using
 Core preview and durable readback authority.
+
+CLI #109 adds a parallel, locked Rust executable for unattended numeric-loopback
+reads (SPEC-CLI-RUST-READS R109-1..6). Existing published Node distribution and
+release gates remain authoritative until full migration parity is qualified.
