@@ -38,3 +38,39 @@ compared byte-for-byte; failures compare exit, empty stdout, safe error codes an
 no credential/body leakage. These fixtures do not qualify production remotes,
 Windows/macOS Rust runtime, live migrations, publication or releases. Core's
 unchanged rust/api/tests/recovery.py remains a separately named integration proof.
+
+## Guarded mutations (#112)
+
+`operator preview <service> <action>` displays the validated public Core plan and
+its server-issued confirmation. `operator execute <service>` requires
+`--plan-id`, `--idempotency-key`, `--confirmation-id`, `--confirmation-response`,
+`--expected-revision` and `--confirm`. `operator run <service> <action> --confirm`
+obtains a bound available plan and uses its confirmation once with an OS-random
+key; it hides confirmation material. `operator cancel <operation> --confirm`
+reports Core's requested/unsupported/too-late result without inventing an outcome.
+
+Execute/run support `--wait --timeout <1..600 seconds>` (default 60); timeout
+requires wait. Polls bind the original operation/service/action/correlation and
+one total deadline. There is no mutation retry or implicit cancellation. Terminal
+failed/cancelled/unknown readbacks go to stdout with exit 1; succeeded/skipped
+exit 0. Transport failure leaves the outcome uncertain: inspect Core's operation
+history before submitting new work; explicit retries retain the original key.
+
+`service register` accepts the existing repo/tag/commit/manifest-hash/key flags
+and requires `--confirm`. Only registration sends the separate ordinary
+`SERVICE_LASSO_CLI_LOCAL_ADMIN_TOKEN`; shared local-admin profiles keep their
+header on all requests. `service remove <id> --confirm [--timeout <seconds>]`
+uses Core's closed retain-data form and bound preview, then waits for the original
+operation. Core alone chooses eligible artifacts; config/userdata/backups/logs
+and private recovery stay retained. An unavailable removal prints its safe form
+under `--json` and returns exit 1. Explicit preview alone may display the required
+server confirmation phrase. No credential or confirmation input appears in errors.
+
+The client sends fixed GET/POST routes, refuses retries and redirects, caps
+mutation inputs at 65536 bytes and JSON responses at 262144 bytes, and projects
+only known public preview/operation/cancellation/registration fields. It never
+fetches releases or installs/removes local files itself. Proof:
+`python3 rust/tests/mutation_contract.py --bin <absolute-executable>` compares
+actual Node/Rust HTTP behavior, plus native-only adversarial privacy checks.
+These are generated loopback fixtures, separate from real backend/platform,
+publication and release qualification. Existing Node packaging stays default.

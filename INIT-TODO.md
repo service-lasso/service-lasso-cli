@@ -23,3 +23,6 @@ SPEC-CLI-RUST-PROFILES R110-1..5: compatible private saved configuration, shared
 
 ## Rust CLI #111 read parity
 Active SPEC-CLI-RUST-READ-PARITY R111-1..5 ports complete Core read command inventory, closed operator DTO admission and machine output with actual Node/Rust hermetic comparison. No mutation or publication authority.
+
+## Rust CLI #112 guarded mutations
+Active SPEC-CLI-RUST-MUTATIONS R112-1..8: server-authoritative confirmed actions, bounded original-operation wait and retain-data registration/removal. Contract work proceeds independently; shared Rust integration depends on #111 landing. No default, live-data or publication changes.

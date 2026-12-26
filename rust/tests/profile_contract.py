@@ -66,6 +66,13 @@ with tempfile.TemporaryDirectory() as home:
     auth = {'PROFILE_SECRET': secret}
     run([*shared, 'instance', 'status'], auth)
     assert seen[-1] == ('/prefix/api/health', None, secret)
+    # Shared TUI metadata names literal environment keys, including dots/hyphens.
+    document['profiles']['local']['tokenEnv']='PRIVATE-TOKEN.REFERENCE'
+    write(document)
+    run([*shared, 'instance', 'status'], {'PRIVATE-TOKEN.REFERENCE': secret})
+    assert seen[-1] == ('/prefix/api/health', None, secret)
+    document['profiles']['local']['tokenEnv']='PROFILE_SECRET'
+    write(document)
     run([*shared, '--core-url', url + '/override', 'instance', 'status'], auth)
     assert seen[-1][0] == '/override/api/health'
     run([*shared, 'instance', 'status'], dict(auth, SERVICE_LASSO_API_URL=url + '/environment'))
