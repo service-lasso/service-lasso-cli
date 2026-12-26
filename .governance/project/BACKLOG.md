@@ -28,3 +28,6 @@ exact-candidate review and required develop checks/merge/postmerge closure pendi
 
 ## Rust CLI #111 read parity
 Active SPEC-CLI-RUST-READ-PARITY R111-1..5 ports complete Core read command inventory, closed operator DTO admission and machine output with actual Node/Rust hermetic comparison. No mutation or publication authority.
+
+## Rust CLI #114 artifact qualification
+SPEC-CLI-RUST-PACKAGING R114-1..6: explicit native Rust archives, exact catalog identity, generated detached digest evidence and offline installer/launch/previous-artifact proofs. Existing Node defaults and production catalog trust remain.
