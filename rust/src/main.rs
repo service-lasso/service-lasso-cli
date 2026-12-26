@@ -42,6 +42,12 @@ fn run() -> Result<()> {
     // Validate the literal authority too: URL parsers normalize integer/hex IPv4 aliases.
     let authority = raw.strip_prefix("http://").ok_or("invalid_core_url")?;
     let authority = authority.strip_suffix('/').unwrap_or(authority);
+    if authority
+        .bytes()
+        .any(|b| b.is_ascii_whitespace() || b.is_ascii_control() || b"/\\?#".contains(&b))
+    {
+        return Err("invalid_core_url");
+    }
     let literal_host = if authority.starts_with('[') {
         authority
             .split(']')
@@ -74,15 +80,24 @@ fn run() -> Result<()> {
         ["operator", kind @ ("detail" | "availability"), id] => {
             if id.is_empty()
                 || id.len() > 200
-                || !id
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+                || matches!(*id, "." | "..")
+                || id.chars().any(|c| c.is_control() || c == '/' || c == '\\')
             {
                 return Err("invalid_service_id");
             }
+            let encoded: String = id
+                .bytes()
+                .map(|b| {
+                    if b.is_ascii_alphanumeric() || b"._-~".contains(&b) {
+                        (b as char).to_string()
+                    } else {
+                        format!("%{b:02X}")
+                    }
+                })
+                .collect();
             (
                 format!(
-                    "/api/operator/v2/services/{id}{}",
+                    "/api/operator/v2/services/{encoded}{}",
                     if *kind == "availability" {
                         "/lifecycle-availability"
                     } else {
@@ -136,6 +151,12 @@ fn run() -> Result<()> {
     } else {
         &value
     };
+    if !data.is_object()
+        || data.get("error").is_some()
+        || data.get("ok") == Some(&Value::Bool(false))
+    {
+        return Err("invalid_core_response");
+    }
     println!(
         "{}",
         serde_json::to_string_pretty(data).map_err(|_| "invalid_core_response")?

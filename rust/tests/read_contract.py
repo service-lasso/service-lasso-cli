@@ -30,6 +30,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path == '/api/health': value = {'service': 'service-lasso', 'status': 'ok'}
         body = json.dumps(value).encode()
         if mode == 'bad-envelope': body = b'{}'
+        if mode == 'null-data': body = json.dumps(dict(value, data=None)).encode()
+        if mode == 'array-data': body = json.dumps(dict(value, data=[])).encode()
+        if mode == 'error-data': body = json.dumps(dict(value, data={'error': secret})).encode()
+        if mode == 'error-health': body = json.dumps({'error': secret, 'ok': False}).encode()
         if mode == 'bad-json': body = b'not json'
         if mode == 'large': body = b' ' * (1024 * 1024 + 1)
         if mode in ('denied', 'redirect'): body = secret.encode()
@@ -58,17 +62,22 @@ with tempfile.TemporaryDirectory() as home:
     for command, route in routes:
         run(command)
         assert seen[-1] == (route, 'Bearer ' + secret)
-    for mode, code in [('denied', 'core_api_error'), ('redirect', 'core_api_error'), ('bad-envelope', 'invalid_core_response'),
+    run(['operator', 'detail', '@nginx'])
+    assert seen[-1][0] == '/api/operator/v2/services/%40nginx'
+    for mode, code in [('null-data', 'invalid_core_response'), ('array-data', 'invalid_core_response'), ('error-data', 'invalid_core_response'), ('denied', 'core_api_error'), ('redirect', 'core_api_error'), ('bad-envelope', 'invalid_core_response'),
                        ('bad-json', 'invalid_core_response'), ('large', 'invalid_core_response'), ('timeout', 'core_unreachable')]:
         count = len(seen)
         run(['operator', 'services'], False, code=code)
         assert len(seen) == count + 1  # redirect cannot replay the credential
+    mode = 'error-health'
+    run(['instance', 'status'], False, code='invalid_core_response')
     mode = 'ok'
     count = len(seen)
     for url in ['http://localhost:1', 'http://example.com', 'http://127.1', 'http://2130706433',
-                'http://127.0.0.1/x', 'http://127.0.0.1?x', 'http://user:pass@127.0.0.1', 'https://127.0.0.1']:
+                'http://127.0.0.1/x', 'http://127.0.0.1?x', 'http://user:pass@127.0.0.1', 'https://127.0.0.1', 'http://127.0.0.1/dir/..', 'http://127.0.0.1\n', 'http://127.0.0.1/./']:
         run(['operator', 'services'], False, url=url, code='invalid_core_url')
-    run(['operator', 'detail', '../private'], False, code='invalid_service_id')
+    for invalid in ['../private', '.', '..', 'bad\\id', 'bad\nid']:
+        run(['operator', 'detail', invalid], False, code='invalid_service_id')
     run(['service', 'remove', 'demo'], False, code='unknown_command')
     run(['operator', 'services'], False, environment=dict(env, SERVICE_LASSO_CORE_TOKEN=secret+'\n'), code='invalid_core_token')
     assert len(seen) == count
