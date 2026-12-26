@@ -26,6 +26,9 @@ with tempfile.TemporaryDirectory(prefix='cli113-local-') as temp:
   count+=1
  for words in [
   ['service','template'],['service','template','--json'],
+  ['--core-url=https://not-called.invalid','service','template'],
+  ['--connections='+str(root/'absent'),'service','template'],
+  ['service','init','valid-id','--directory','--core-url=https://not-called.invalid','--dry-run','--dry-run'],
   ['service','template','--'],['service','init','valid-id','--dry-run','--'],
   ['service','init','--dry-run','valid-id'],['service','init','--dry-run','--','valid-id'],
   ['service','init','valid-id','--dry-run','--directory','first','--directory','project'],
@@ -39,6 +42,7 @@ with tempfile.TemporaryDirectory(prefix='cli113-local-') as temp:
  ]:pair(words)
  for id_ in ('a','Bad_ID','../escape','a'*65):pair(['service','init',id_,'--dry-run'],'invalid_service_id')
  pair(['service','init','example-service'],'template_identity_unavailable')
+ pair(['service','init','valid-id','--directory','--core-url=https://not-called.invalid','--dry-run'],'template_identity_unavailable')
  pair(['service','init','example-service','--template-root',str(root/'absent')],'invalid_template_bundle')
  pair(['service','init','example-service','--template-root',str(bundle)],'template_identity_unavailable')
  pair(['service','init','example-service','--template-root',str(bundle),'--dry-run'],'template_identity_unavailable')

@@ -53,6 +53,14 @@ with tempfile.TemporaryDirectory() as home:
     assert seen[-1] == ('/api/health', None, None)
     run(['--connection', 'local', 'instance', 'status'], {'SERVICE_LASSO_CORE_TOKEN': secret})
     assert seen[-1][1:] == ('Bearer ' + secret, None)
+    # Parent flags use the same inline spelling as Commander, without changing auth authority.
+    for inline in ['--connection=local', '--core-url='+url]:
+        run([inline, 'instance', 'status'], {'SERVICE_LASSO_CORE_TOKEN': secret})
+        assert seen[-1] == ('/api/health', 'Bearer '+secret, None)
+    before = len(seen)
+    run(['--core-url='+url, '--core-url', url, 'instance', 'status'], code='invalid_options')
+    run(['--core-url=http://192.0.2.1', 'instance', 'status'], {'SERVICE_LASSO_CORE_TOKEN': secret}, code='insecure_core_token_transport')
+    assert len(seen) == before
     run(['--connection', 'missing', 'instance', 'status'], code='unknown_connection')
     run(['connection', 'set', '../bad', url], code='invalid_connection_name')
     run(['config', 'set', 'core-url', 'http://user:password@example.test'], code='invalid_core_url')

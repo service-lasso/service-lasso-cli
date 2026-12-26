@@ -15,6 +15,29 @@ use std::{
 
 const HELP: &str = "service-lassoctl 0.1.0 (Rust migration)\nUsage: service-lassoctl [--core-url <origin> | --connection <name> | --connections <file> --profile <name>] <command> [--json]\nCommands: config path|get core-url|set core-url <url>; connection list|set <name> <url>|use <name>; instance status|inspect; operator discovery|services|detail <id>|availability <id>|logs <id>|forms <id> <kind>|graph|stack-runtime [ids...]|health-samples <ids...>|inbox|queue|audit|operation <id>|preview <id> <action>|execute <id> <flags> --confirm|run <id> <action> --confirm|cancel <operation> --confirm; completion bash|zsh|powershell; service template|init <id> [--directory <path>] [--name <name>] [--template-root <path>] [--dry-run]|list|operation <id>|register <flags> --confirm|remove <id> --confirm\nAuthentication: SERVICE_LASSO_CORE_TOKEN (Bearer), SERVICE_LASSO_CLI_LOCAL_ADMIN_TOKEN (admin).";
 type Result<T> = std::result::Result<T, &'static str>;
+const GLOBAL_VALUES: [&str; 5] = [
+    "--core-url",
+    "--connection",
+    "--connections",
+    "--profile",
+    "--token-env",
+];
+fn set_option(options: &mut profiles::Options, key: &str, value: String) -> Result<()> {
+    let slot = match key {
+        "--core-url" => &mut options.origin,
+        "--connection" => &mut options.connection,
+        "--connections" => &mut options.file,
+        "--profile" => &mut options.profile,
+        "--token-env" => &mut options.token_env,
+        _ => return Err("invalid_options"),
+    };
+    if slot.is_some() {
+        return Err("invalid_options");
+    }
+    *slot = Some(value);
+    Ok(())
+}
+
 fn token(name: &str) -> Result<Option<String>> {
     match env::var(name) {
         Ok(v) if v.is_empty() => Ok(None),
@@ -202,16 +225,10 @@ fn run() -> std::result::Result<(), Failure> {
             "--directory" | "--name" | "--template-root"
                 if words.first().map(String::as_str) == Some("service")
                     && words.get(1).map(String::as_str) == Some("init")
-                    && !matches!(
-                        args.as_slice().first().map(String::as_str),
-                        Some(
-                            "--core-url"
-                                | "--connection"
-                                | "--connections"
-                                | "--profile"
-                                | "--token-env"
-                        )
-                    ) =>
+                    && args.as_slice().first().is_none_or(|word| {
+                        let key = word.split_once('=').map_or(word.as_str(), |(key, _)| key);
+                        !GLOBAL_VALUES.contains(&key)
+                    }) =>
             {
                 // Local option values are literal; parent options are extracted first, as in Node.
                 words.push(arg);
@@ -225,18 +242,16 @@ fn run() -> std::result::Result<(), Failure> {
                 println!("0.1.0");
                 return Ok(());
             }
-            "--core-url" | "--connection" | "--connections" | "--profile" | "--token-env" => {
-                let slot = match arg.as_str() {
-                    "--core-url" => &mut options.origin,
-                    "--connection" => &mut options.connection,
-                    "--connections" => &mut options.file,
-                    "--profile" => &mut options.profile,
-                    _ => &mut options.token_env,
-                };
-                if slot.is_some() {
-                    return Err("invalid_options".into());
-                }
-                *slot = Some(args.next().ok_or("invalid_options")?);
+            key if GLOBAL_VALUES.contains(&key) => {
+                set_option(&mut options, key, args.next().ok_or("invalid_options")?)?;
+            }
+            value
+                if value
+                    .split_once('=')
+                    .is_some_and(|(key, _)| GLOBAL_VALUES.contains(&key)) =>
+            {
+                let (key, value) = value.split_once('=').ok_or("invalid_options")?;
+                set_option(&mut options, key, value.to_owned())?;
             }
             "--" if words.first().map(String::as_str) == Some("completion")
                 || words.first().map(String::as_str) == Some("service")

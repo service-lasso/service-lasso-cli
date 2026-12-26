@@ -72,3 +72,8 @@ ordinary command cases pass, including 15 sentinel/literal/refusal additions.
 An intermediate expanded fixture incorrectly expected a parent-global flag to
 serve as a local value; actual Node refused it, and it is retained as a negative
 case rather than a parity claim. Production template admission is still empty.
+
+Inline parent flags (`--core-url=value` and the other existing connection flags)
+retain the same extraction precedence as separated parent flags. This is needed
+for local authoring parity when a value-looking parent flag follows a local
+option. Parent selection still does not resolve a target for local commands.
