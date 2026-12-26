@@ -13,7 +13,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-const HELP: &str = "service-lassoctl 0.1.0 (Rust migration)\nUsage: service-lassoctl [--core-url <origin> | --connection <name> | --connections <file> --profile <name>] <command> [--json]\nCommands: config path|get core-url|set core-url <url>; connection list|set <name> <url>|use <name>; instance status|inspect; operator discovery|services|detail <id>|availability <id>|logs <id>|forms <id> <kind>|graph|stack-runtime [ids...]|health-samples <ids...>|inbox|queue|audit|operation <id>|preview <id> <action>|execute <id> <flags> --confirm|run <id> <action> --confirm|cancel <operation> --confirm; completion bash|zsh|powershell; service template|init <id> [--directory <path>] [--name <name>] [--template-root <path>] [--dry-run]|list|operation <id>|register <flags> --confirm|remove <id> --confirm\nAuthentication: SERVICE_LASSO_CORE_TOKEN (Bearer), SERVICE_LASSO_CLI_LOCAL_ADMIN_TOKEN (admin).";
+const VERSION: &str = env!("SERVICE_LASSO_BUILD_VERSION");
+const HELP: &str = "Usage: service-lassoctl [--core-url <origin> | --connection <name> | --connections <file> --profile <name>] <command> [--json]\nCommands: config path|get core-url|set core-url <url>; connection list|set <name> <url>|use <name>; instance status|inspect; operator discovery|services|detail <id>|availability <id>|logs <id>|forms <id> <kind>|graph|stack-runtime [ids...]|health-samples <ids...>|inbox|queue|audit|operation <id>|preview <id> <action>|execute <id> <flags> --confirm|run <id> <action> --confirm|cancel <operation> --confirm; completion bash|zsh|powershell; service template|init <id> [--directory <path>] [--name <name>] [--template-root <path>] [--dry-run]|list|operation <id>|register <flags> --confirm|remove <id> --confirm\nAuthentication: SERVICE_LASSO_CORE_TOKEN (Bearer), SERVICE_LASSO_CLI_LOCAL_ADMIN_TOKEN (admin).";
 type Result<T> = std::result::Result<T, &'static str>;
 const GLOBAL_VALUES: [&str; 5] = [
     "--core-url",
@@ -235,11 +236,11 @@ fn run() -> std::result::Result<(), Failure> {
                 words.push(args.next().ok_or("invalid_options")?);
             }
             "--help" | "-h" => {
-                println!("{HELP}");
+                println!("service-lassoctl {VERSION} (Rust migration)\n{HELP}");
                 return Ok(());
             }
             "--version" | "-V" => {
-                println!("0.1.0");
+                println!("{VERSION}");
                 return Ok(());
             }
             key if GLOBAL_VALUES.contains(&key) => {
