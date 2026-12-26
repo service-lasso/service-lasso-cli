@@ -60,3 +60,15 @@ Rust additionally rejects observable symlink ancestors before project writes;
 this preflight strengthens the existing Node writer and is not a concurrent
 ancestor replacement guarantee. Available bash, zsh and PowerShell helper trials
 all pass. Static completion snapshots are checked against the declared Node tree.
+
+## Entrypoint review correction
+
+Distinct review found Node accepts the end-of-options sentinel in local commands.
+The Rust local adapter now stops global option interpretation after that sentinel,
+preserves later literals, permits local options before the service ID and keeps
+Commander-compatible repeated local options. Separate local values stay literal;
+parent global options retain Node's extraction precedence. Forty-six paired
+ordinary command cases pass, including 15 sentinel/literal/refusal additions.
+An intermediate expanded fixture incorrectly expected a parent-global flag to
+serve as a local value; actual Node refused it, and it is retained as a negative
+case rather than a parity claim. Production template admission is still empty.

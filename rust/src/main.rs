@@ -201,9 +201,19 @@ fn run() -> std::result::Result<(), Failure> {
         match arg.as_str() {
             "--directory" | "--name" | "--template-root"
                 if words.first().map(String::as_str) == Some("service")
-                    && words.get(1).map(String::as_str) == Some("init") =>
+                    && words.get(1).map(String::as_str) == Some("init")
+                    && !matches!(
+                        args.as_slice().first().map(String::as_str),
+                        Some(
+                            "--core-url"
+                                | "--connection"
+                                | "--connections"
+                                | "--profile"
+                                | "--token-env"
+                        )
+                    ) =>
             {
-                // A local value remains literal even when it spells a global flag.
+                // Local option values are literal; parent options are extracted first, as in Node.
                 words.push(arg);
                 words.push(args.next().ok_or("invalid_options")?);
             }
