@@ -31,3 +31,6 @@ Core preview and durable readback authority.
 CLI #109 adds a parallel, locked Rust executable for unattended numeric-loopback
 reads (SPEC-CLI-RUST-READS R109-1..6). Existing published Node distribution and
 release gates remain authoritative until full migration parity is qualified.
+
+## CLI #110 Rust profiles
+SPEC-CLI-RUST-PROFILES R110-1..5: compatible private saved configuration, shared TUI profile admission, environment-only credentials and hermetic transport denial proofs. No live migration/publication.

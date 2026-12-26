@@ -286,3 +286,32 @@ and enforce nesting, value, string and page limits. Commands return one page;
 follow an opaque cursor explicitly. Error output contains safe status metadata,
 never Core response bodies. These commands use operator/v2; unused v1 setup,
 health and dependency adapters were removed in #93.
+
+### Rust connection/profile migration (#110)
+
+The parallel Rust binary supports `config path`, `config get core-url`,
+`config set core-url <origin>`, `connection list`, `connection set <name> <origin>`
+and `connection use <name>`. It shares `~/.service-lasso-cli/config.json` with
+Node, preserves saved connections during updates, and writes private atomic files.
+`--connection` / `SERVICE_LASSO_CONNECTION` select a saved target. Explicit URL,
+`SERVICE_LASSO_CORE_URL`, selected/default connection, saved URL and the loopback
+default apply in that order. Explicit and saved targets support HTTP(S) origins; credential transport requires
+verified HTTPS or loopback.
+
+Use `--connections <file> --profile <name>` for the same read-only JSON profiles
+as the TUI. `SERVICE_LASSO_CONNECTIONS_CONFIG` and `SERVICE_LASSO_API_PROFILE`
+provide defaults. `--core-url` / `SERVICE_LASSO_API_URL` override the selected
+profile URL; base paths are preserved. `--token-env` /
+`SERVICE_LASSO_API_TOKEN_ENV` / profile `tokenEnv` select the environment credential
+(default `SERVICE_LASSO_API_TOKEN`). Local-admin profiles send the admin header;
+OAuth profiles send Bearer. Remote shared profiles require verified HTTPS,
+explicit `oauth-bearer` and `service-lasso:read`. Ordinary token transport requires
+HTTPS or loopback. Shared profiles reject a separate local-admin credential.
+Credentials are never accepted in profile files, saved by these commands or
+included in errors. Redirects and proxy forwarding are disabled. Core remains
+the authority for credential issuance/revocation; rejected credentials fail safely.
+
+Proof: `cargo test --locked --manifest-path rust/Cargo.toml` and
+`python3 rust/tests/profile_contract.py --bin rust/target/debug/service-lassoctl`.
+These isolated fixtures do not migrate live data or qualify remote production,
+Windows/macOS runtime, publication or releases.

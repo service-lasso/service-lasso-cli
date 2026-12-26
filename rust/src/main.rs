@@ -1,8 +1,9 @@
+mod profiles;
 use reqwest::{Url, blocking::Client, redirect::Policy};
 use serde_json::Value;
-use std::{env, io::Read, net::IpAddr, process::ExitCode, time::Duration};
+use std::{env, io::Read, process::ExitCode, time::Duration};
 
-const HELP: &str = "service-lassoctl 0.1.0 (Rust read migration)\nUsage: service-lassoctl --core-url <numeric-loopback-http-origin> <command> [--json]\nCommands: instance status; operator discovery|services|detail <id>|availability <id>; service list\nAuthentication: SERVICE_LASSO_CORE_TOKEN (Bearer), SERVICE_LASSO_CLI_LOCAL_ADMIN_TOKEN (admin).";
+const HELP: &str = "service-lassoctl 0.1.0 (Rust read migration)\nUsage: service-lassoctl [--core-url <origin> | --connection <name> | --connections <file> --profile <name>] <command> [--json]\nCommands: config path|get core-url|set core-url <url>; connection list|set <name> <url>|use <name>; instance status; operator discovery|services|detail <id>|availability <id>; service list\nAuthentication: SERVICE_LASSO_CORE_TOKEN (Bearer), SERVICE_LASSO_CLI_LOCAL_ADMIN_TOKEN (admin).";
 type Result<T> = std::result::Result<T, &'static str>;
 fn token(name: &str) -> Result<Option<String>> {
     match env::var(name) {
@@ -15,7 +16,7 @@ fn token(name: &str) -> Result<Option<String>> {
 fn run() -> Result<()> {
     let mut args = env::args().skip(1);
     let mut words = Vec::new();
-    let mut origin = None;
+    let mut options = profiles::Options::default();
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--help" | "-h" => {
@@ -26,50 +27,29 @@ fn run() -> Result<()> {
                 println!("0.1.0");
                 return Ok(());
             }
-            "--core-url" if origin.is_none() => {
-                origin = Some(args.next().ok_or("invalid_core_url")?)
+            "--core-url" | "--connection" | "--connections" | "--profile" | "--token-env" => {
+                let slot = match arg.as_str() {
+                    "--core-url" => &mut options.origin,
+                    "--connection" => &mut options.connection,
+                    "--connections" => &mut options.file,
+                    "--profile" => &mut options.profile,
+                    _ => &mut options.token_env,
+                };
+                if slot.is_some() {
+                    return Err("invalid_options");
+                }
+                *slot = Some(args.next().ok_or("invalid_options")?);
             }
             "--json" => (),
             _ => words.push(arg),
         }
     }
-    let raw = origin.ok_or("explicit_core_url_required")?;
-    let url = Url::parse(&raw).map_err(|_| "invalid_core_url")?;
-    let host = url
-        .host_str()
-        .ok_or("invalid_core_url")?
-        .trim_matches(['[', ']']);
-    // Validate the literal authority too: URL parsers normalize integer/hex IPv4 aliases.
-    let authority = raw.strip_prefix("http://").ok_or("invalid_core_url")?;
-    let authority = authority.strip_suffix('/').unwrap_or(authority);
-    if authority
-        .bytes()
-        .any(|b| b.is_ascii_whitespace() || b.is_ascii_control() || b"/\\?#".contains(&b))
-    {
-        return Err("invalid_core_url");
+    let word_refs: Vec<&str> = words.iter().map(String::as_str).collect();
+    if profiles::command(&word_refs)? {
+        return Ok(());
     }
-    let literal_host = if authority.starts_with('[') {
-        authority
-            .split(']')
-            .next()
-            .unwrap_or("")
-            .trim_start_matches('[')
-    } else {
-        authority.split(':').next().unwrap_or("")
-    };
-    if url.scheme() != "http"
-        || !url.username().is_empty()
-        || url.password().is_some()
-        || url.path() != "/"
-        || url.query().is_some()
-        || url.fragment().is_some()
-        || !literal_host
-            .parse::<IpAddr>()
-            .is_ok_and(|ip| ip.is_loopback())
-        || !host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
-    {
-        return Err("invalid_core_url");
-    }
+    let target = profiles::resolve(&options)?;
+    let url = target.url;
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
     let (path, envelope) = match words.as_slice() {
         ["instance", "status"] => ("/api/health".to_string(), false),
@@ -109,8 +89,8 @@ fn run() -> Result<()> {
         }
         _ => return Err("unknown_command"),
     };
-    let bearer = token("SERVICE_LASSO_CORE_TOKEN")?;
-    let admin = token("SERVICE_LASSO_CLI_LOCAL_ADMIN_TOKEN")?;
+    let bearer = target.bearer;
+    let admin = target.admin;
     let client = Client::builder()
         .no_proxy()
         .redirect(Policy::none())
@@ -119,7 +99,10 @@ fn run() -> Result<()> {
         .build()
         .map_err(|_| "core_unreachable")?;
     let mut request = client
-        .get(url.join(&path).map_err(|_| "invalid_core_url")?)
+        .get(
+            Url::parse(&(url.as_str().trim_end_matches('/').to_string() + &path))
+                .map_err(|_| "invalid_core_url")?,
+        )
         .header("accept", "application/json");
     if let Some(t) = bearer {
         request = request.bearer_auth(t);
