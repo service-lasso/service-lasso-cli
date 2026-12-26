@@ -328,3 +328,16 @@ schema substitutions before output. Both output modes match Node's pretty JSON
 number and key-order rules. Redirect denial reports core_unreachable without
 credential replay. `rust/tests/read_parity.py` compares actual Node/Rust processes
 for every Core read command; local authoring/mutation/packaging remain separate.
+
+### Rust local authoring and completion (#113)
+
+The parallel Rust executable preserves the template identity gate for
+`service template` and `service init <id> --dry-run`. The ordinary source-owned
+admission catalog remains empty, so a local bundle cannot authorize its own
+creation. Admitted materialization preserves the canonical inventory and bytes,
+rejects collisions and observed path redirection, and never executes an ambient
+helper override. Its ancestor check is a preflight check, without a concurrent
+hostile rename guarantee. `completion bash|zsh|powershell` emits static source
+checked against the declared Node command tree; no Core or user state is read.
+See [Rust proof commands](rust/README.md) for the separate fixed-admission fixture.
+Existing Node distribution remains the default.

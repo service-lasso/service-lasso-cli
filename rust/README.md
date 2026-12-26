@@ -38,3 +38,35 @@ compared byte-for-byte; failures compare exit, empty stdout, safe error codes an
 no credential/body leakage. These fixtures do not qualify production remotes,
 Windows/macOS Rust runtime, live migrations, publication or releases. Core's
 unchanged rust/api/tests/recovery.py remains a separately named integration proof.
+
+## Local authoring and static completion (#113)
+
+`service template` and `service init <id> --dry-run` report the existing template
+identity gate without creating a project. The ordinary template admission catalog
+is empty: a caller-authored local bundle or environment setting cannot enable
+production creation. Local roots must satisfy the checksum-bound source admission,
+closed metadata, archive inventory, payload bytes and mode contract first.
+
+The Rust materializer rejects existing destinations and observed redirected
+ancestors before writing, creates each file exclusively, preserves canonical
+admitted bytes and ignores ambient helper overrides. Ancestor checks are preflight
+checks; they do not establish concurrent hostile rename resistance. Controlled
+proof uses a separate example embedding one fixed fixture admission, never the
+ordinary executable's catalog.
+
+`completion bash|zsh|powershell` emits static source snapshots checked against the
+Node command declarations. It reads no Core/config/credential/dynamic identifier
+state. Regenerate after command changes with a Node build followed by
+`node scripts/rust-completion.mjs --write`; CI rejects stale snapshots.
+
+Additional isolated proofs:
+
+```
+cargo build --locked --manifest-path rust/Cargo.toml --example authoring_fixture
+python3 rust/tests/authoring_contract.py <absolute-target>/debug/examples/authoring_fixture
+node scripts/rust-completion.mjs
+python3 rust/tests/completion_contract.py
+```
+
+The authoring fixtures and available-shell trials do not admit a production
+template or qualify publication or untested operating systems.
