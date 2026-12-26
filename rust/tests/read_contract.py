@@ -69,6 +69,7 @@ with tempfile.TemporaryDirectory() as home:
         count = len(seen)
         run(['operator', 'services'], False, code=code)
         assert len(seen) == count + 1  # redirect cannot replay the credential
+    mode = 'ok'
     run(['instance', 'status'], url=origin.replace('127.0.0.1', 'localhost'))
     mode = 'error-health'
     run(['instance', 'status'], False, code='invalid_core_response')

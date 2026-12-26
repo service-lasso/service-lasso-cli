@@ -21,3 +21,7 @@ Node22.23.2 with umask022 typecheck and regressions passed:97 passed,4 optional
 integration skips. Remote HTTPS admission has unit proof; a trusted production
 remote connection and Windows/macOS runtime are not qualified by these fixtures.
 No live data migration, credentials issuance, publication or release occurred.
+
+Proof correction: the first added named-loopback case inherited the preceding
+timeout fixture mode and failed core_unreachable. Resetting the fixture mode
+before that case corrects test setup; runtime source was unchanged.
