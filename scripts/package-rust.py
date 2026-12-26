@@ -47,7 +47,7 @@ def plain_path(path, directory=False):
     path = Path(os.path.abspath(path))
     for ancestor in [path, *path.parents]:
         if ancestor.exists() or ancestor.is_symlink():
-            require(not ancestor.is_symlink(), 'redirected_path')
+            require(not ancestor.is_symlink() and not getattr(ancestor.lstat(), 'st_file_attributes', 0) & 0x400, 'redirected_path')
     if directory:
         require(path.is_dir(), 'missing_directory')
     return path

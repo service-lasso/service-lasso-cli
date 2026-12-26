@@ -150,7 +150,7 @@ def run_smoke(directory, version, revision, target, expected_hash):
     require(target == package.host(), 'matching_host_required')
     candidate, files = verify(directory, version, revision, target, expected_hash)
     with tempfile.TemporaryDirectory(prefix='cli114-extracted-') as home:
-        home = Path(home)
+        home = Path(home).resolve()
         installed = extract(files, home/'installed')
         program = installed/candidate['command']
         environment = {'PATH': '', 'HOME': str(home), 'USERPROFILE': str(home), 'SERVICE_LASSO_CANDIDATE_VERSION': 'cannot-spoof-runtime'}
@@ -192,5 +192,5 @@ if __name__ == '__main__':
     try:
         print(json.dumps(run_smoke(options.directory, options.expected_version, options.expected_source_sha,
                                    options.expected_target, options.expected_archive_sha256)))
-    except (ValueError, OSError, subprocess.SubprocessError, EOFError, zipfile.BadZipFile):
+    except (ValueError, OSError, subprocess.SubprocessError, EOFError, zipfile.BadZipFile, TypeError, KeyError, RecursionError):
         raise SystemExit('Rust artifact smoke refused; verify explicit archive, metadata and host identity.')
