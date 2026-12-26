@@ -78,3 +78,41 @@ metadata. Nonwaiting accepted records and explicit preview omit unknown private
 fields. The Node reference fixture now passes34 cases, including requested,
 unsupported and too-late cancellation results. Eight module proofs and strict
 all-target Clippy still pass; final executable wiring is pending #111 landing.
+
+## Landed dependency integration
+
+#111 landed as b3abc8e52ac6f0a7a1844bbe7719d910034826e7. Signed integration
+18f3bb0 preserves both governance entries and both Cargo dependencies. Shared
+main/HTTP wiring now uses fixed GET/POST paths, explicit retry refusal,
+262144-byte duplicate-free UTF8 JSON responses and bounded fixed-field requests.
+Ordinary registration admin headers remain registration-only; shared local-admin
+profiles retain their authenticated header on all calls. Operation readback now
+validates and projects the existing twelve-field DTO and requested identity;
+the retained read fixture uses the actual DTO instead of its earlier minimal stub.
+No Node default/distribution, remote authority or live data changes.
+
+Final wiring aligns the separate ordinary admin header with Node on reads as
+well as writes; shared local-admin profiles remain unchanged. Input collection
+uses args_os to refuse malformed Unicode without echoing sensitive arguments.
+Actual executable parity initially found the harmless no-confirmation/empty-target
+preview case too strict; its public projection now accepts the existing Core DTO.
+Fixture privacy proofs cover unknown top/nested response fields and malformed
+arguments separately from paired Node/Rust comparisons. Registration409 is
+accepted only when it supplies the existing typed conflict operation; all other
+HTTP/stale/confirmation failures remain non-retrying errors.
+
+## Final candidate proof
+
+All locked build/test, all-target Clippy and format checks passed on Linux.
+The actual Node22.23.2/Rust HTTP proof passes49 paired semantic wire/stdout/stderr
+cases plus6 native-only privacy/projection/invalid-Unicode cases. It covers
+registration409 conflict records, stale confirmation/revision/idempotency context,
+post-submission authorization loss, pending/terminal/deadline polling, uncertain
+single submission, no-confirmation preview, all cancellation dispositions and
+retain-data removal. Retained six-read/profile proofs and184 exact read comparisons
+pass, including literal PRIVATE-TOKEN.REFERENCE environment lookup. Node22/umask022
+typecheck and97 regressions pass with4 optional integration skips. Raw command
+receipts are retained in ../_verification/cli112/candidate-proof.log outside Git.
+These are generated executable HTTP fixtures, not production/native-platform,
+published package, live migration or GA qualification. Distinct exact-head review,
+required hosted checks, merge and exact integrated proof/closure remain pending.

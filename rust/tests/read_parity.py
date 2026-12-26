@@ -40,7 +40,7 @@ cases = [
     (['service', 'list'], '/api/operator/v2/services', old, True),
     (['operator', 'detail', '@demo'], '/api/operator/v2/services/%40demo', old, True),
     (['operator', 'availability', '@demo'], '/api/operator/v2/services/%40demo/lifecycle-availability', old, True),
-    (['operator', 'operation', 'operation-1234'], '/api/operator/v2/operations/operation-1234', {'operation': {'state': 'running'}}, True),
+    (['operator', 'operation', 'operation-1234'], '/api/operator/v2/operations/operation-1234', {'operation': dict(operationId='operation-1234',actionId='service_start',serviceId='@demo',targets=['@demo'],status='running',phase='executing',outcome=None,correlationId='correlation-1',createdAt=fixture['at'],updatedAt=fixture['at'],expiresAt=fixture['at'],cancellationSupported=False)}, True),
     (['service', 'operation', registration['id']], '/api/operator/operations/'+registration['id'], registration, False),
     (['operator', 'logs', '@demo', '--stream', 'stdout', '--search', 'hello world', '--limit', '1', '--cursor', 'opaque:cursor'],
         '/api/operator/v2/services/%40demo/logs?limit=1&cursor=opaque%3Acursor&stream=stdout&search=hello+world', page([fixture['log']]), True),

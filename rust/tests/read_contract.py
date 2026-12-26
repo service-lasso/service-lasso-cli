@@ -80,7 +80,7 @@ with tempfile.TemporaryDirectory() as home:
     run(['operator', 'services'], False, url='http://192.0.2.1', code='insecure_core_token_transport')
     for invalid in ['../private', '.', '..', 'bad\\id', 'bad\nid']:
         run(['operator', 'detail', invalid], False, code='invalid_service_id')
-    run(['service', 'remove', 'demo'], False, code='unknown_command')
+    run(['service', 'unsupported', 'demo'], False, code='unknown_command')
     run(['operator', 'services'], False, environment=dict(env, SERVICE_LASSO_CORE_TOKEN=secret+'\n'), code='invalid_core_token')
     assert len(seen) == count
     for flag in ['--help', '--version']:

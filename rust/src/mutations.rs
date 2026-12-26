@@ -750,9 +750,7 @@ fn public_preview(
     }
     if let Some(targets) = v.get("targets") {
         let a = targets.as_array().ok_or_else(invalid)?;
-        check(
-            !a.is_empty() && a.len() <= 256 && a.iter().all(|v| v.as_str().is_some_and(service)),
-        )?;
+        check(a.len() <= 256 && a.iter().all(|v| v.as_str().is_some_and(service)))?;
     }
     if let Some(effects) = v.get("effects") {
         let a = effects.as_array().ok_or_else(invalid)?;
@@ -815,6 +813,64 @@ fn public_preview(
         validate_availability(a)?;
     }
     Ok(out)
+}
+pub fn registration_read(v: &Value) -> Result<Value> {
+    let p = &v["operation"];
+    let invalid = || {
+        Error::new(
+            "invalid_core_response",
+            "Core returned an invalid service-registration operation response.",
+        )
+    };
+    if !p.is_object() {
+        return Err(invalid());
+    }
+    for k in [
+        "id",
+        "actorId",
+        "repo",
+        "tag",
+        "sourceCommit",
+        "serviceId",
+        "createdAt",
+    ] {
+        if !p[k].is_string() {
+            return Err(invalid());
+        }
+    }
+    if p["kind"] != "service_registration"
+        || !p["status"]
+            .as_str()
+            .is_some_and(|s| ["completed", "conflict", "unknown"].contains(&s))
+        || !p["replayed"].is_boolean()
+    {
+        return Err(invalid());
+    }
+    for k in ["version", "completedAt", "errorCode"] {
+        if p.get(k).is_none() || !p[k].is_null() && !p[k].is_string() {
+            return Err(invalid());
+        }
+    }
+    let mut public = p.clone();
+    public.as_object_mut().unwrap().retain(|k, _| {
+        [
+            "id",
+            "kind",
+            "status",
+            "replayed",
+            "actorId",
+            "repo",
+            "tag",
+            "sourceCommit",
+            "serviceId",
+            "version",
+            "createdAt",
+            "completedAt",
+            "errorCode",
+        ]
+        .contains(&k.as_str())
+    });
+    Ok(public)
 }
 pub fn execute(command: Command, t: &mut impl Transport, sink: &mut impl Sink) -> Result<()> {
     match command {
@@ -913,43 +969,7 @@ pub fn execute(command: Command, t: &mut impl Transport, sink: &mut impl Sink) -
                 None,
                 true,
             )?;
-            let p = &v["operation"];
-            let invalid = || {
-                Error::new(
-                    "invalid_core_response",
-                    "Core returned an invalid service-registration operation response.",
-                )
-            };
-            if !p.is_object() {
-                return Err(invalid());
-            }
-            for k in [
-                "id",
-                "actorId",
-                "repo",
-                "tag",
-                "sourceCommit",
-                "serviceId",
-                "createdAt",
-            ] {
-                if !p[k].is_string() {
-                    return Err(invalid());
-                }
-            }
-            if p["kind"] != "service_registration"
-                || !p["status"]
-                    .as_str()
-                    .is_some_and(|s| ["completed", "conflict", "unknown"].contains(&s))
-                || !p["replayed"].is_boolean()
-            {
-                return Err(invalid());
-            }
-            for k in ["version", "completedAt", "errorCode"] {
-                if p.get(k).is_none() || !p[k].is_null() && !p[k].is_string() {
-                    return Err(invalid());
-                }
-            }
-            sink.value(p);
+            sink.value(&registration_read(&v)?);
         }
         Command::Remove {
             service: target,
