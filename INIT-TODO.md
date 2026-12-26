@@ -20,3 +20,6 @@
 
 ## CLI #110 Rust profiles
 SPEC-CLI-RUST-PROFILES R110-1..5: compatible private saved configuration, shared TUI profile admission, environment-only credentials and hermetic transport denial proofs. No live migration/publication.
+
+## Rust CLI #112 guarded mutations
+Active SPEC-CLI-RUST-MUTATIONS R112-1..8: server-authoritative confirmed actions, bounded original-operation wait and retain-data registration/removal. Contract work proceeds independently; shared Rust integration depends on #111 landing. No default, live-data or publication changes.

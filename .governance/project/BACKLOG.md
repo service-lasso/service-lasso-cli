@@ -25,3 +25,6 @@ Comparison with the TUI and Service Admin: [service-lasso-tui parity matrix](htt
 compatible precedence/shared TUI schema, environment-only authentication and
 HTTPS/redirect/redaction boundaries. Source/isolated proof implemented; distinct
 exact-candidate review and required develop checks/merge/postmerge closure pending.
+
+## Rust CLI #112 guarded mutations
+Active SPEC-CLI-RUST-MUTATIONS R112-1..8: server-authoritative confirmed actions, bounded original-operation wait and retain-data registration/removal. Contract work proceeds independently; shared Rust integration depends on #111 landing. No default, live-data or publication changes.
