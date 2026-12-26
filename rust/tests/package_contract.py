@@ -1,5 +1,5 @@
 """Generated archive refusal and direct extracted client proof. No production admission."""
-import argparse,copy,gzip,importlib.util,io,json,os,shutil,struct,sys,tarfile,tempfile,zipfile
+import argparse,copy,gzip,importlib.util,io,json,os,shutil,struct,subprocess,sys,tarfile,tempfile,zipfile
 from pathlib import Path
 sys.dont_write_bytecode=True
 ROOT=Path(__file__).resolve().parents[2]
@@ -65,6 +65,15 @@ with tempfile.TemporaryDirectory(prefix='cli114-negative-') as home:
   with tarfile.open(fileobj=stream,mode='w',format=tarfile.USTAR_FORMAT)as bundle:
    info=tarfile.TarInfo(name);info.type=tarfile.SYMTYPE;info.linkname='../outside';bundle.addfile(info)
   refusal('link-entry',lambda case,c:payload(case,c,gzip.compress(stream.getvalue(),mtime=0)),'unsafe_archive_entry',True)
+ # A declared matrix/runner mismatch must stop before any build or Git dependency.
+ actual=pkg.host();system,arch=actual.split('-');wrong=system+'-'+('arm64'if arch=='x64'else'x64')
+ mismatch=home/'mismatched-label';unused=home/'must-not-build'
+ trial=subprocess.run([sys.executable,'-B',str(ROOT/'rust/tests/package_workflow.py'),'--expected-target',wrong,'--output',str(mismatch),'--target-dir',str(unused),'--core-source',str(ROOT),'--expected-core-revision','0'*40,'--core-target-dir',str(home/'unused-core')],env={**os.environ,'PATH':''},capture_output=True,text=True,timeout=15)
+ assert trial.returncode==1
+ failure=json.loads((mismatch/'qualification.json').read_bytes())
+ assert failure['failure']=={'stage':'identity','kind':'ValueError'} and failure['expectedTarget']==wrong and failure['target']==actual
+ assert not unused.exists()and not(home/'unused-core').exists()and not(mismatch/'first').exists()and not(mismatch/'next').exists()
+ count+=1
  # Header admission is structural proof, not native execution on a foreign platform.
  for target in pkg.TARGETS:
   data=bytearray(512);system,arch=target.split('-')

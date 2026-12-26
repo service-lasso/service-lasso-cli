@@ -69,3 +69,12 @@ archive relaunch. No Node/Go was on either launched client's PATH. Evidence is
 retained under `_verification/cli114/full-fe9c111`. Windows and macOS remain
 hosted execution gates; Windows fixture checksum rewrites use explicit LF bytes
 and a real junction-ancestor refusal is included for that host.
+
+## Distinct review correction
+
+The six-host driver requires an explicit expected target from the matrix and
+compares it to the observed host before Git/build work. Evidence records both
+values. A mismatched label is a failed identity stage, with no target cache or
+archive creation; the negative trial runs with an empty PATH so accidental
+progress into Git/build also fails its expected-stage assertion. Installing a
+Rust target alone is not proof that a runner produced the labelled architecture.

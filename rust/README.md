@@ -139,7 +139,7 @@ The matching-host recipe composes two versions with the actual reviewed Core
 catalog and native launcher:
 
 ```
-python3 -B rust/tests/package_workflow.py --output /absolute/new-proof --target-dir /absolute/private-target --core-source /absolute/pinned-core --expected-core-revision CORE_SHA40 --core-target-dir /absolute/private-core-target
+python3 -B rust/tests/package_workflow.py --expected-target linux-x64 --output /absolute/new-proof --target-dir /absolute/private-target --core-source /absolute/pinned-core --expected-core-revision CORE_SHA40 --core-target-dir /absolute/private-core-target
 ```
 
 It checks archive/input/native-header refusals, generated offline preparation,
@@ -155,3 +155,7 @@ created. Fixture preparation is separate from public Rust release acquisition.
 The six-host Rust archive workflow retains qualification evidence as CI artifacts.
 It does not create a tag, publish a release, update a production catalog, or change
 the installed default. Actual platform claims require that platform's passing job.
+
+The qualification driver requires the declared matrix target and refuses a host
+mismatch before Git/build work. A negative trial with empty PATH verifies no
+archive or target cache is produced under a mismatched label.

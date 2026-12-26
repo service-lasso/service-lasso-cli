@@ -7,15 +7,17 @@ def load(name,file):
  spec=importlib.util.spec_from_file_location(name,file);module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);return module
 smoke=load('smoke_rust',ROOT/'scripts/smoke-rust.py');pkg=smoke.package
 catalog=load('catalog_archive',ROOT/'rust/tests/catalog_archive.py')
-p=argparse.ArgumentParser();p.add_argument('--output',required=True,type=Path);p.add_argument('--target-dir',required=True,type=Path);p.add_argument('--core-source',required=True,type=Path);p.add_argument('--expected-core-revision',required=True);p.add_argument('--core-target-dir',required=True,type=Path);a=p.parse_args()
+p=argparse.ArgumentParser();p.add_argument('--expected-target',required=True,choices=pkg.TARGETS);p.add_argument('--output',required=True,type=Path);p.add_argument('--target-dir',required=True,type=Path);p.add_argument('--core-source',required=True,type=Path);p.add_argument('--expected-core-revision',required=True);p.add_argument('--core-target-dir',required=True,type=Path);a=p.parse_args()
 output=pkg.plain_path(a.output);pkg.require(not output.exists()and not output.is_relative_to(ROOT),'private_absent_output_required');output.mkdir(mode=0o700)
 report={'schemaVersion':1,'classification':'generated-rust-artifact-qualification','productionAdmission':False,'status':'FAIL','stages':[]}
 phase='identity'
 def command(words,cwd=ROOT,env=None):subprocess.run([str(s)for s in words],cwd=cwd,env=env,check=True,timeout=1200)
 def record(name,value=True):report['stages'].append({'name':name,'result':value})
 try:
- revision=pkg.tool(['git','rev-parse','HEAD']);target=pkg.host();triple=pkg.TARGETS[target]
- report.update(sourceRevision=revision,target=target,coreRevision=a.expected_core_revision)
+ target=pkg.host();report.update(target=target,expectedTarget=a.expected_target,coreRevision=a.expected_core_revision)
+ pkg.require(target==a.expected_target,'matching_host_required')
+ revision=pkg.tool(['git','rev-parse','HEAD']);triple=pkg.TARGETS[target]
+ report.update(sourceRevision=revision)
  phase='first-artifact';version='0.1.0-dev.'+revision[:7]
  first=pkg.build(output/'first',version,revision,target,a.target_dir)
  record(phase,first['assets'][0])
