@@ -55,6 +55,7 @@ try:
  pair('missing-contract',lambda b:(b/'template-contract.json').unlink(),error='invalid_template_bundle')
  pair('duplicate-metadata',replace('template-candidate.json',b'{"schemaVersion":1,"schemaVersion":1}'),error='invalid_template_bundle')
  pair('changed-archive',replace('service-template.tar.gz',b'invalid'),error='invalid_template_bundle')
+ if os.name!='nt':pair('unsafe-mode',lambda b:(b/'service.json').chmod(0o600),error='invalid_template_bundle')
  pair('changed-payload',replace('service.json',b'changed'),error='invalid_template_bundle')
  pair('unknown-payload',replace('private.txt',b'not admitted'),error='invalid_template_bundle')
  if os.name!='nt':pair('symlink-payload',lambda b:(b/'linked').symlink_to(b/'service.json'),error='invalid_template_bundle')

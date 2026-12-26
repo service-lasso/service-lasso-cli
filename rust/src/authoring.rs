@@ -1,5 +1,5 @@
 //! Local authoring only. Admission is source-owned; filesystem metadata is not authority.
-use flate2::read::GzDecoder;
+use flate2::read::MultiGzDecoder;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
@@ -136,7 +136,7 @@ fn octal(b: &[u8]) -> Result<usize> {
 }
 fn archive(b: &[u8]) -> Result<BTreeMap<String, File>> {
     let mut tar = Vec::new();
-    GzDecoder::new(b)
+    MultiGzDecoder::new(b)
         .take(64 * 1024 * 1024 + 1)
         .read_to_end(&mut tar)
         .map_err(|_| INVALID)?;
@@ -470,5 +470,51 @@ pub fn command(args: &[String]) -> Result<Option<Value>> {
         preview(id, Path::new(&directory)).map(Some)
     } else {
         Err(IDENTITY)
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn packed(entries: &[(&str, u8, u32)]) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        for (path, kind, mode) in entries {
+            let mut h = [0u8; 512];
+            h[..path.len()].copy_from_slice(path.as_bytes());
+            let mode = format!("{mode:07o}\0");
+            h[100..108].copy_from_slice(mode.as_bytes());
+            h[124..136].copy_from_slice(b"00000000001\0");
+            h[156] = *kind;
+            bytes.extend_from_slice(&h);
+            bytes.push(b'x');
+            bytes.extend_from_slice(&[0; 511]);
+        }
+        bytes.extend_from_slice(&[0; 1024]);
+        let mut g = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        g.write_all(&bytes).unwrap();
+        g.finish().unwrap()
+    }
+    #[test]
+    fn bounded_archive_rejects_redirects_duplicates_and_unsafe_entries() {
+        assert_eq!(
+            archive(&packed(&[("config/example", 48, 0o644)]))
+                .unwrap()
+                .len(),
+            1
+        );
+        for entries in [
+            vec![("../escape", 48, 0o644)],
+            vec![("/absolute", 48, 0o644)],
+            vec![("C:/escape", 48, 0o644)],
+            vec![("linked", 50, 0o644)],
+            vec![("config", 53, 0o755)],
+            vec![("file", 48, 0o666)],
+            vec![("file", 48, 0o644), ("file", 48, 0o644)],
+        ] {
+            assert!(archive(&packed(&entries)).is_err());
+        }
+        assert!(archive(b"not gzip").is_err());
+        let mut double = packed(&[("first", 48, 0o644)]);
+        double.extend_from_slice(&packed(&[("trailing", 48, 0o644)]));
+        assert!(archive(&double).is_err());
     }
 }
