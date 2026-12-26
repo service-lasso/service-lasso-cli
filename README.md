@@ -351,3 +351,16 @@ hostile rename guarantee. `completion bash|zsh|powershell` emits static source
 checked against the declared Node command tree; no Core or user state is read.
 See [Rust proof commands](rust/README.md) for the separate fixed-admission fixture.
 Existing Node distribution remains the default.
+
+### Parallel Rust archives (#114)
+
+The explicit Rust archive recipe preserves canonical executable names and six
+catalog target keys, checks exact source/lock/version identity and packages only
+the native executable plus provenance. A matching-host verifier checks the full
+archive inventory and executes the extracted client with Node and Go absent from
+PATH. Controlled qualification also exercises detached digest signatures and the
+actual Core catalog's offline verification and retained-prior behavior.
+
+See [Rust artifact commands](rust/README.md) for these development proofs. Existing
+Node publication defaults and externally pinned catalog admission remain. The
+recipe publishes no release and provisions no production signer or catalog entry.

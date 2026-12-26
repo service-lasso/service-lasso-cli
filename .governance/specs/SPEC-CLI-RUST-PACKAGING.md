@@ -48,3 +48,15 @@ reviewed private operator archive validation once available; do not change Core'
 product-specific updater authority or its production catalog. Controlled fixture
 preparation does not prove a published Rust release identity; that remains with
 the release owner and Core #2384. Preserve every existing required CI check.
+
+## Initial Linux observation
+
+At signed source be5b73e112548b3968a86e570fd638b676a6eb84, the release-mode
+Linux x64 archive c11da014fa61a413bd675658aa09a2b123b7d50a7c375d663fb08e8125a44a40
+passed exact extraction/direct no-PATH smoke and 22 archive/input/native-header
+refusals. The generated ephemeral signature passed valid/wrong-key/changed-payload
+checks. Actual Core launcher source 8b87e90ca6dfb1caac03e41473a48206ccc7985d
+validated that exact archive in a generated offline cache, reused it and ran the
+Rust client for version/help/config/read calls with empty PATH. Six binding
+refusals passed. These are initial controlled Linux observations; two-version
+retention and six-host workflow results remain separate gates.
