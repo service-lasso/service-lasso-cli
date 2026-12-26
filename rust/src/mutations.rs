@@ -537,6 +537,24 @@ fn wait(t: &mut impl Transport, initial: &Value, seconds: u64) -> Result<Value> 
         thread::sleep(Duration::from_millis(200).min(deadline - now));
     }
 }
+pub fn operation_read(v: &Value) -> Result<Value> {
+    Ok(json!({"operation":project_operation(v)?}))
+}
+fn accepted_record(v: &Value) -> Result<Value> {
+    check(v["kind"] == "accepted")?;
+    Ok(json!({"kind":"accepted","operation":project_operation(v)?}))
+}
+fn cancel_record(v: &Value, operation: &str) -> Result<Value> {
+    check(
+        v.is_object()
+            && v["operationId"] == operation
+            && opaque(&v["actionId"])
+            && v["status"]
+                .as_str()
+                .is_some_and(|s| ["requested", "unsupported", "too_late"].contains(&s)),
+    )?;
+    Ok(json!({"operationId":v["operationId"],"actionId":v["actionId"],"status":v["status"]}))
+}
 fn emit_execution(
     t: &mut impl Transport,
     sink: &mut impl Sink,
@@ -544,7 +562,7 @@ fn emit_execution(
     seconds: Option<u64>,
 ) -> Result<()> {
     let Some(seconds) = seconds else {
-        sink.value(&accepted);
+        sink.value(&accepted_record(&accepted)?);
         return Ok(());
     };
     let result = wait(t, &accepted, seconds)?;
@@ -680,6 +698,11 @@ fn removal_form(v: &Value, target: &str) -> Result<()> {
             && opaque(&v["generation"]),
     )?;
     validate_availability(&v["availability"])?;
+    check(if v["availability"]["available"] == true {
+        opaque(&v["expectedRevision"])
+    } else {
+        v["expectedRevision"].is_null()
+    })?;
     let categories = v["categories"].as_array().ok_or_else(invalid)?;
     let mut seen = BTreeSet::new();
     check(categories.len() == 6)?;
@@ -718,7 +741,9 @@ fn public_preview(
             && v["actionId"] == action
             && v["definitionRevision"] == *definition
             && v["expectedRevision"] == *expected
-            && opaque(&v["planId"]),
+            && opaque(&v["planId"])
+            && opaque(&v["definitionRevision"])
+            && opaque(&v["expectedRevision"]),
     )?;
     for key in ["generation", "modelEpoch"] {
         check(v.get(key).is_none_or(opaque))?;
@@ -872,12 +897,15 @@ pub fn execute(command: Command, t: &mut impl Transport, sink: &mut impl Sink) -
             let accepted = operator(t, &format!("{path}/execute"), Some(&body), None)?;
             emit_execution(t, sink, accepted, seconds)?;
         }
-        Command::Cancel { operation } => sink.value(&operator(
-            t,
-            &format!("/operations/{operation}/cancel"),
-            Some(&json!({})),
-            None,
-        )?),
+        Command::Cancel { operation } => {
+            let value = operator(
+                t,
+                &format!("/operations/{operation}/cancel"),
+                Some(&json!({})),
+                None,
+            )?;
+            sink.value(&cancel_record(&value, &operation)?);
+        }
         Command::Register { body } => {
             let v = t.request(
                 "/api/runtime/actions/importService",

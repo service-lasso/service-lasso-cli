@@ -150,7 +150,8 @@ fn one_step_uses_bound_phrase_once_and_fresh_native_key() {
     assert!(
         !out.stderr.contains("confirmation-1") && !out.stderr.contains("confirm service-start")
     );
-    assert_eq!(out.values, vec![accepted]);
+    assert_eq!(out.values[0]["kind"], accepted["kind"]);
+    assert!(out.values[0]["operation"].get("private").is_none());
 }
 #[test]
 fn explicit_preview_projects_only_validated_public_fields() {

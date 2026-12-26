@@ -94,7 +94,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if body.get('actionId')=='service_remove_retain_data':result['actionId']='service_remove_retain_data'
             active_action=result['actionId']
             return self.send(dict(kind='accepted',operation=result))
-        if self.path.endswith('/cancel'):return self.send(secret,409,False)
+        if self.path.endswith('/cancel'):
+            if mode.startswith('cancel-'):
+                return self.send(dict(operationId=operation['operationId'],actionId=operation['actionId'],status=mode[len('cancel-'):]))
+            return self.send(secret,409,False)
         if self.path=='/api/runtime/actions/importService':return self.send(dict(operation=registration),wrapped=False)
         return self.send({},404)
 server=http.server.ThreadingHTTPServer(('127.0.0.1',0),Handler)
@@ -153,6 +156,9 @@ with tempfile.TemporaryDirectory() as home:
         assert all(not c[1].endswith('/execute') for c in result[3])
     result=run(['operator','cancel','operation-fixture-0001','--confirm'],False,code='core_api_error')
     assert len(result[3])==1
+    for case in ['cancel-requested','cancel-unsupported','cancel-too_late']:
+        result=run(['operator','cancel','operation-fixture-0001','--confirm'],case=case)
+        assert json.loads(result[1])['status']==case[len('cancel-'):] and len(result[3])==1
     registered=run(register+['--confirm']);assert json.loads(registered[1])==registration
     assert registered[3][0][4]==admin
     removal=run(['service','remove','demo'],False,code='confirmation_required')

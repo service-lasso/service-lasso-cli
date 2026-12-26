@@ -71,3 +71,10 @@ removal availability denial, and unknown terminal without resubmission. All-targ
 Clippy and format pass. A fixture macro compile error was corrected before any
 passing result was claimed. The31-case actual Node reference contract remains
 separate; no Rust HTTP mutation or executable qualification is claimed yet.
+
+Public response projections follow the existing Core builders in
+src/server/operator-v2.ts: twelve-field operation and three-field cancellation
+metadata. Nonwaiting accepted records and explicit preview omit unknown private
+fields. The Node reference fixture now passes34 cases, including requested,
+unsupported and too-late cancellation results. Eight module proofs and strict
+all-target Clippy still pass; final executable wiring is pending #111 landing.
