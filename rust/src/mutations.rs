@@ -1223,10 +1223,10 @@ pub fn execute(command: Command, t: &mut impl Transport, sink: &mut impl Sink) -
             let mut body = serde_json::Map::new();
             body.insert("reason".into(), json!(reason));
             if let Some(value) = execution {
-                body.insert("insecureExecution".into(), json!(value));
+                body.insert("allowInsecureExecution".into(), json!(value));
             }
             if let Some(value) = updates {
-                body.insert("insecureUpdates".into(), json!(value));
+                body.insert("allowInsecureUpdates".into(), json!(value));
             }
             let value = t.request(
                 &trust_service_path(&service, "insecure")?,

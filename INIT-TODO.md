@@ -33,3 +33,6 @@ SPEC-CLI-RUST-PACKAGING R114-1..6: explicit native Rust archives, exact catalog 
 
 ## CLI #121 awaiting approval auto-approve and trust commands
 Active SPEC-121 R121-1..5: explicit `--auto-approve` on execute/run/register, clean `awaiting_approval` surfacing, trust certificate/service reads and confirmed approve/revoke/insecure mutations in TypeScript and Rust with positive/negative contract tests. No silent approval, live-data or publication authority.
+
+## CLI #123 Core trust contract parity
+Active SPEC-123 R123-1..3: align both CLI trust clients with Core v1 request and response shapes; verify positive and negative contracts using hermetic fixtures.

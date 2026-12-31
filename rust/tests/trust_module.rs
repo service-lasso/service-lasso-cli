@@ -118,7 +118,9 @@ fn trust_mutations_require_confirmation_before_any_request() {
 
 #[test]
 fn trust_approve_auto_flag_sends_auto_approved() {
-    let mut http = Http::new(vec![json!({"approvalStatus":"approved"})]);
+    let mut http = Http::new(vec![
+        json!({"service":{"serviceId":"demo","approvalStatus":"approved","allowInsecureExecution":false,"allowInsecureUpdates":false},"approvalMethod":"auto_approved","auditEvent":{"action":"trust.publisher.auto_approved"}}),
+    ]);
     let mut out = Output::default();
     mutations::execute(
         parse(&["trust", "approve", "demo", "--auto-approve", "--confirm"]).unwrap(),
@@ -132,12 +134,15 @@ fn trust_approve_auto_flag_sends_auto_approved() {
         http.calls[0].1.as_ref().unwrap(),
         &json!({"approvalMethod":"auto_approved"})
     );
-    assert_eq!(out.values[0]["approvalStatus"], "approved");
+    assert_eq!(out.values[0]["service"]["approvalStatus"], "approved");
 }
 
 #[test]
 fn trust_revoke_and_insecure_send_declared_fields() {
-    let mut http = Http::new(vec![json!({"revoked":true}), json!({"serviceId":"demo"})]);
+    let mut http = Http::new(vec![
+        json!({"publisherId":"publisher-a","revoked":true,"auditEvent":{"action":"trust.publisher.revoked"}}),
+        json!({"service":{"serviceId":"demo","approvalStatus":"approved","allowInsecureExecution":true,"allowInsecureUpdates":false},"auditEvent":{"action":"trust.service.insecure_updated"}}),
+    ]);
     let mut out = Output::default();
     mutations::execute(
         parse(&["trust", "revoke", "publisher-a", "--confirm"]).unwrap(),
@@ -171,7 +176,31 @@ fn trust_revoke_and_insecure_send_declared_fields() {
     assert_eq!(http.calls[1].0, "/api/v1/trust/services/demo/insecure");
     assert_eq!(
         http.calls[1].1.as_ref().unwrap(),
-        &json!({"reason":"local lab","insecureExecution":true,"insecureUpdates":false})
+        &json!({"reason":"local lab","allowInsecureExecution":true,"allowInsecureUpdates":false})
+    );
+    assert_eq!(out.values[1]["service"]["allowInsecureExecution"], true);
+    let mut only_updates = Http::new(vec![
+        json!({"service":{"serviceId":"demo","allowInsecureUpdates":true},"auditEvent":{"action":"trust.service.insecure_updated"}}),
+    ]);
+    mutations::execute(
+        parse(&[
+            "trust",
+            "insecure",
+            "demo",
+            "--updates",
+            "on",
+            "--reason",
+            "test",
+            "--confirm",
+        ])
+        .unwrap(),
+        &mut only_updates,
+        &mut out,
+    )
+    .unwrap();
+    assert_eq!(
+        only_updates.calls[0].1.as_ref().unwrap(),
+        &json!({"reason":"test","allowInsecureUpdates":true})
     );
     assert_eq!(
         parse(&[
@@ -194,7 +223,7 @@ fn trust_revoke_and_insecure_send_declared_fields() {
 #[test]
 fn execute_and_run_with_auto_approve_approve_before_lifecycle() {
     let mut execute_http = Http::new(vec![
-        json!({"approvalStatus":"approved"}),
+        json!({"service":{"serviceId":"demo","approvalStatus":"approved","allowInsecureExecution":false,"allowInsecureUpdates":false},"approvalMethod":"auto_approved","auditEvent":{"action":"trust.publisher.auto_approved"}}),
         envelope(accepted()),
     ]);
     let mut out = Output::default();
@@ -235,7 +264,7 @@ fn execute_and_run_with_auto_approve_approve_before_lifecycle() {
     );
 
     let mut run_http = Http::new(vec![
-        json!({"approvalStatus":"approved"}),
+        json!({"service":{"serviceId":"demo","approvalStatus":"approved","allowInsecureExecution":false,"allowInsecureUpdates":false},"approvalMethod":"auto_approved","auditEvent":{"action":"trust.publisher.auto_approved"}}),
         envelope(availability()),
         envelope(preview()),
         envelope(accepted()),
@@ -374,9 +403,9 @@ fn trust_read_routes_and_validation_are_registered() {
         assert_eq!(request.paths, vec![path]);
         assert!(request.strict());
         let data = if kind == "certificates" {
-            json!({"certificates":[{"kind":"service","status":"valid","expiresAt":"2031-01-01T00:00:00.000Z","daysUntilExpiry":365,"expiryStatus":"ok"}]})
+            json!({"certificates":[{"kind":"service","status":"valid","expiresAt":"2031-01-01T00:00:00.000Z","daysUntilExpiry":365,"expiryStatus":"valid"}]})
         } else {
-            json!({"services":[{"serviceId":"demo","approvalStatus":"awaiting_approval","certExpiryStatus":"ok","insecureExecution":false,"insecureUpdates":false}]})
+            json!({"services":[{"serviceId":"demo","approvalStatus":"awaiting_approval","certExpiryStatus":"valid","allowInsecureExecution":false,"allowInsecureUpdates":false}]})
         };
         assert_eq!(reads::admit(data.clone(), &request.kind).unwrap(), data);
         assert_eq!(
