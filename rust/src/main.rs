@@ -14,7 +14,7 @@ use std::{
 };
 
 const VERSION: &str = env!("SERVICE_LASSO_BUILD_VERSION");
-const HELP: &str = "Usage: service-lassoctl [--core-url <origin> | --connection <name> | --connections <file> --profile <name>] <command> [--json]\nCommands: config path|get core-url|set core-url <url>; connection list|set <name> <url>|use <name>; instance status|inspect; operator discovery|services|detail <id>|availability <id>|logs <id>|forms <id> <kind>|graph|stack-runtime [ids...]|health-samples <ids...>|inbox|queue|audit|operation <id>|preview <id> <action>|execute <id> <flags> --confirm|run <id> <action> --confirm|cancel <operation> --confirm; completion bash|zsh|powershell; service template|init <id> [--directory <path>] [--name <name>] [--template-root <path>] [--dry-run]|list|operation <id>|register <flags> --confirm|remove <id> --confirm\nAuthentication: SERVICE_LASSO_CORE_TOKEN (Bearer), SERVICE_LASSO_CLI_LOCAL_ADMIN_TOKEN (admin).";
+const HELP: &str = "Usage: service-lassoctl [--core-url <origin> | --connection <name> | --connections <file> --profile <name>] <command> [--json]\nCommands: config path|get core-url|set core-url <url>; connection list|set <name> <url>|use <name>; instance status|inspect; operator discovery|services|detail <id>|availability <id>|logs <id>|forms <id> <kind>|graph|stack-runtime [ids...]|health-samples <ids...>|inbox|queue|audit|operation <id>|preview <id> <action>|execute <id> <flags> --confirm [--auto-approve]|run <id> <action> --confirm [--auto-approve]|cancel <operation> --confirm; completion bash|zsh|powershell; service template|init <id> [--directory <path>] [--name <name>] [--template-root <path>] [--dry-run]|list|operation <id>|register <flags> --confirm [--auto-approve]|remove <id> --confirm; trust certificates|services|approve <id> --confirm [--auto-approve]|revoke <publisher> --confirm|insecure <id> --reason <text> --confirm\nAuthentication: SERVICE_LASSO_CORE_TOKEN (Bearer), SERVICE_LASSO_CLI_LOCAL_ADMIN_TOKEN (admin).";
 type Result<T> = std::result::Result<T, &'static str>;
 const GLOBAL_VALUES: [&str; 5] = [
     "--core-url",
@@ -115,6 +115,56 @@ fn transport_error(code: &'static str, message: impl Into<String>) -> mutations:
     }
     error
 }
+fn failure_code(raw: &[u8]) -> Option<&'static str> {
+    let value: Value = serde_json::from_slice(raw).ok()?;
+    let record = value.as_object()?;
+    let nested = record
+        .get("error")
+        .and_then(Value::as_object)
+        .and_then(|error| error.get("code"))
+        .and_then(Value::as_str);
+    let candidate = record
+        .get("code")
+        .and_then(Value::as_str)
+        .or_else(|| record.get("error").and_then(Value::as_str))
+        .or(nested)?;
+    match candidate {
+        "awaiting_approval" => Some("awaiting_approval"),
+        "certificate_expired" => Some("certificate_expired"),
+        "publisher_revoked" => Some("publisher_revoked"),
+        "service_not_approved" => Some("service_not_approved"),
+        _ => None,
+    }
+}
+fn failure_error(code: &'static str) -> mutations::Error {
+    let mut error = match code {
+        "awaiting_approval" => transport_error(
+            "awaiting_approval",
+            "Core requires approval before this action can run.",
+        ),
+        "certificate_expired" => transport_error(
+            "certificate_expired",
+            "Core rejected the action because the service certificate has expired.",
+        ),
+        "publisher_revoked" => transport_error(
+            "publisher_revoked",
+            "Core rejected the action because the publisher has been revoked.",
+        ),
+        _ => transport_error(
+            "service_not_approved",
+            "Core rejected the action because the service is not approved.",
+        ),
+    };
+    error.hint = match code {
+        "awaiting_approval" | "service_not_approved" => Some(
+            "Approve the service with `service-lassoctl trust approve <service-id> --confirm`, or re-run with --auto-approve."
+                .into(),
+        ),
+        "certificate_expired" => Some("Renew or reissue the certificate before retrying.".into()),
+        _ => Some("Restore a trusted publisher before retrying.".into()),
+    };
+    error
+}
 impl mutations::Transport for MutationHttp<'_> {
     fn request(
         &mut self,
@@ -164,15 +214,20 @@ impl mutations::Transport for MutationHttp<'_> {
         let unreachable =
             || transport_error("core_unreachable", "Could not reach Service Lasso Core.");
         let response = request.send().map_err(|_| unreachable())?;
-        if matches!(response.status().as_u16(), 301 | 302 | 303 | 307 | 308) {
+        let status = response.status();
+        if matches!(status.as_u16(), 301 | 302 | 303 | 307 | 308) {
             return Err(unreachable());
         }
-        if !response.status().is_success()
-            && !(accept_conflict && response.status().as_u16() == 409)
-        {
+        let accepted_conflict = accept_conflict && status.as_u16() == 409;
+        if !status.is_success() && !accepted_conflict {
+            let mut error_bytes = Vec::new();
+            let _ = response.take(65537).read_to_end(&mut error_bytes);
+            if let Some(code) = failure_code(&error_bytes) {
+                return Err(failure_error(code));
+            }
             return Err(transport_error(
                 "core_api_error",
-                format!("Core returned HTTP {}.", response.status().as_u16()),
+                format!("Core returned HTTP {}.", status.as_u16()),
             ));
         }
         let mut bytes = Vec::new();
@@ -185,6 +240,9 @@ impl mutations::Transport for MutationHttp<'_> {
                 "invalid_core_response",
                 "Core returned an invalid operator/v2 response.",
             ));
+        }
+        if accepted_conflict && let Some(code) = failure_code(&bytes) {
+            return Err(failure_error(code));
         }
         if bytes.is_empty() {
             return Ok(Value::Object(serde_json::Map::new()));

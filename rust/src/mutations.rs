@@ -181,11 +181,13 @@ pub enum Command {
         service: String,
         body: Value,
         seconds: Option<u64>,
+        auto_approve: bool,
     },
     Run {
         service: String,
         action: String,
         seconds: Option<u64>,
+        auto_approve: bool,
     },
     Cancel {
         operation: String,
@@ -199,6 +201,19 @@ pub enum Command {
         timeout: Option<String>,
         json: bool,
     },
+    TrustApprove {
+        service: String,
+        auto_approve: bool,
+    },
+    TrustRevoke {
+        publisher: String,
+    },
+    TrustInsecure {
+        service: String,
+        execution: Option<bool>,
+        updates: Option<bool>,
+        reason: String,
+    },
 }
 pub fn parse(words: &[String], json_mode: bool) -> Result<Option<Command>> {
     if words.len() < 2 {
@@ -207,7 +222,8 @@ pub fn parse(words: &[String], json_mode: bool) -> Result<Option<Command>> {
     let group = words[0].as_str();
     let kind = words[1].as_str();
     if !(group == "operator" && ["preview", "execute", "run", "cancel"].contains(&kind)
-        || group == "service" && ["register", "remove"].contains(&kind))
+        || group == "service" && ["register", "remove"].contains(&kind)
+        || group == "trust" && ["approve", "revoke", "insecure"].contains(&kind))
     {
         return Ok(None);
     }
@@ -220,10 +236,11 @@ pub fn parse(words: &[String], json_mode: bool) -> Result<Option<Command>> {
             "--confirmation-response",
             "--expected-revision",
             "--confirm",
+            "--auto-approve",
             "--wait",
             "--timeout",
         ],
-        "run" => &["--confirm", "--wait", "--timeout"],
+        "run" => &["--confirm", "--auto-approve", "--wait", "--timeout"],
         "cancel" => &["--confirm"],
         "register" => &[
             "--repo",
@@ -232,7 +249,11 @@ pub fn parse(words: &[String], json_mode: bool) -> Result<Option<Command>> {
             "--expected-manifest-sha256",
             "--idempotency-key",
             "--confirm",
+            "--auto-approve",
         ],
+        "approve" => &["--confirm", "--auto-approve"],
+        "revoke" => &["--confirm"],
+        "insecure" => &["--confirm", "--execution", "--updates", "--reason"],
         _ => &["--confirm", "--timeout"],
     };
     let bad = || Error::new("invalid_options", "Invalid command options.");
@@ -244,7 +265,7 @@ pub fn parse(words: &[String], json_mode: bool) -> Result<Option<Command>> {
             if !allowed.contains(&s.as_str()) {
                 return Err(bad());
             }
-            let value = if ["--confirm", "--wait"].contains(&s.as_str()) {
+            let value = if ["--confirm", "--wait", "--auto-approve"].contains(&s.as_str()) {
                 String::new()
             } else {
                 args.next().ok_or_else(bad)?.clone()
@@ -286,11 +307,13 @@ pub fn parse(words: &[String], json_mode: bool) -> Result<Option<Command>> {
             service: pos[0].clone(),
             body: json!({"planId":field("--plan-id")?,"idempotencyKey":field("--idempotency-key")?,"confirmationId":field("--confirmation-id")?,"confirmationResponse":field("--confirmation-response")?,"expectedRevision":field("--expected-revision")?}),
             seconds,
+            auto_approve: flags.contains_key("--auto-approve"),
         },
         "run" => Command::Run {
             service: pos[0].clone(),
             action: pos[1].clone(),
             seconds,
+            auto_approve: flags.contains_key("--auto-approve"),
         },
         "cancel" => {
             let op = &pos[0];
@@ -361,8 +384,55 @@ pub fn parse(words: &[String], json_mode: bool) -> Result<Option<Command>> {
                     "Idempotency key must be an opaque 8-128 character key.",
                 ));
             }
-            Command::Register {
-                body: json!({"repo":repo,"tag":tag,"expectedCommit":commit,"expectedManifestSha256":manifest,"idempotencyKey":key,"confirm":true}),
+            let mut body = json!({"repo":repo,"tag":tag,"expectedCommit":commit,"expectedManifestSha256":manifest,"idempotencyKey":key,"confirm":true});
+            if flags.contains_key("--auto-approve") {
+                body["autoApprove"] = json!(true);
+            }
+            Command::Register { body }
+        }
+        "approve" => Command::TrustApprove {
+            service: pos[0].clone(),
+            auto_approve: flags.contains_key("--auto-approve"),
+        },
+        "revoke" => {
+            let publisher = &pos[0];
+            if !service(publisher) {
+                return Err(Error::new(
+                    "invalid_publisher_id",
+                    "Publisher id is required and cannot contain a slash.",
+                ));
+            }
+            Command::TrustRevoke {
+                publisher: publisher.clone(),
+            }
+        }
+        "insecure" => {
+            let reason = field("--reason")?;
+            if reason.trim().is_empty()
+                || reason.len() > 512
+                || reason.chars().any(char::is_control)
+            {
+                return Err(Error::new(
+                    "invalid_options",
+                    "Reason is required and must be bounded text.",
+                ));
+            }
+            let state = |flag: &str| -> Result<Option<bool>> {
+                match flags.get(flag) {
+                    None => Ok(None),
+                    Some(v) if v == "on" => Ok(Some(true)),
+                    Some(v) if v == "off" => Ok(Some(false)),
+                    Some(_) => Err(Error::new(
+                        "invalid_options",
+                        format!("{flag} must be on or off."),
+                    )),
+                }
+            };
+            Command::TrustInsecure {
+                service: pos[0].clone(),
+                execution: state("--execution")?,
+                updates: state("--updates")?,
+                reason: reason.trim().to_string(),
             }
         }
         _ => Command::Remove {
@@ -407,6 +477,21 @@ fn service_path(id: &str) -> Result<String> {
         ));
     }
     Ok(format!("/services/{}", encode(id)))
+}
+fn trust_service_path(id: &str, suffix: &str) -> Result<String> {
+    let path = service_path(id)?;
+    Ok(format!("/api/v1/trust{path}/{suffix}"))
+}
+fn approve_service(t: &mut impl Transport, id: &str, auto_approve: bool) -> Result<Value> {
+    let body = json!({
+        "approvalMethod": if auto_approve { "auto_approved" } else { "operator" }
+    });
+    t.request(
+        &trust_service_path(id, "approve")?,
+        Some(&body),
+        None,
+        false,
+    )
 }
 fn project_operation(v: &Value) -> Result<Value> {
     let p = &v["operation"];
@@ -910,8 +995,12 @@ pub fn execute(command: Command, t: &mut impl Transport, sink: &mut impl Sink) -
             service,
             body,
             seconds,
+            auto_approve,
         } => {
             let path = service_path(&service)?;
+            if auto_approve {
+                approve_service(t, &service, true)?;
+            }
             let accepted = operator(t, &format!("{path}/execute"), Some(&body), None)?;
             emit_execution(t, sink, accepted, seconds, &service, None)?;
         }
@@ -919,6 +1008,7 @@ pub fn execute(command: Command, t: &mut impl Transport, sink: &mut impl Sink) -
             service: target,
             action,
             seconds,
+            auto_approve,
         } => {
             if !service(&target) || !opaque(&json!(action)) {
                 return Err(Error::new(
@@ -927,6 +1017,9 @@ pub fn execute(command: Command, t: &mut impl Transport, sink: &mut impl Sink) -
                 ));
             }
             let path = service_path(&target)?;
+            if auto_approve {
+                approve_service(t, &target, true)?;
+            }
             let a = operator(t, &format!("{path}/lifecycle-availability"), None, None)?;
             let cap = one_entry(&a["capabilities"], "id", &action)?;
             let bind = one_entry(&a["mutationBindings"], "actionId", &action)?;
@@ -1104,6 +1197,44 @@ pub fn execute(command: Command, t: &mut impl Transport, sink: &mut impl Sink) -
                     format!("Core operation ended with {status}."),
                 ));
             }
+        }
+        Command::TrustApprove {
+            service,
+            auto_approve,
+        } => {
+            let value = approve_service(t, &service, auto_approve)?;
+            sink.value(&value);
+        }
+        Command::TrustRevoke { publisher } => {
+            let value = t.request(
+                &format!("/api/v1/trust/publishers/{}/revoke", encode(&publisher)),
+                Some(&json!({})),
+                None,
+                false,
+            )?;
+            sink.value(&value);
+        }
+        Command::TrustInsecure {
+            service,
+            execution,
+            updates,
+            reason,
+        } => {
+            let mut body = serde_json::Map::new();
+            body.insert("reason".into(), json!(reason));
+            if let Some(value) = execution {
+                body.insert("insecureExecution".into(), json!(value));
+            }
+            if let Some(value) = updates {
+                body.insert("insecureUpdates".into(), json!(value));
+            }
+            let value = t.request(
+                &trust_service_path(&service, "insecure")?,
+                Some(&Value::Object(body)),
+                None,
+                false,
+            )?;
+            sink.value(&value);
         }
     }
     Ok(())

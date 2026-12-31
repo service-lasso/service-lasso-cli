@@ -185,6 +185,7 @@ fn bounded_wait_polls_only_original_identity_and_projects_terminal_record() {
         service: "demo".into(),
         body: json!({"planId":"original","idempotencyKey":"original-key"}),
         seconds: Some(1),
+        auto_approve: false,
     };
     mutations::execute(cmd, &mut http, &mut out).unwrap();
     assert_eq!(http.calls.iter().filter(|c| c.1.is_some()).count(), 1);
@@ -204,6 +205,7 @@ fn wrong_operation_correlation_fails_without_resubmission() {
             service: "demo".into(),
             body: json!({}),
             seconds: Some(1),
+            auto_approve: false,
         },
         &mut http,
         &mut out,
@@ -267,6 +269,7 @@ fn unknown_terminal_is_reported_without_any_resubmission() {
             service: "demo".into(),
             body: json!({"idempotencyKey":"original"}),
             seconds: Some(1),
+            auto_approve: false,
         },
         &mut http,
         &mut out,
@@ -296,6 +299,7 @@ fn initial_execute_receipt_is_admitted_before_output_or_poll() {
                     service: "demo".into(),
                     body: json!({"idempotencyKey":"original"}),
                     seconds,
+                    auto_approve: false,
                 },
                 &mut http,
                 &mut out,
@@ -323,6 +327,7 @@ fn known_run_action_is_bound_in_initial_receipt_before_poll() {
                 service: "demo".into(),
                 action: "service_start".into(),
                 seconds,
+                auto_approve: false,
             },
             &mut http,
             &mut out,

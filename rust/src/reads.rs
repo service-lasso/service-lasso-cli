@@ -359,6 +359,7 @@ pub enum Kind {
         service: Option<String>,
     },
     Registration,
+    Trust,
 }
 pub struct Request {
     pub paths: Vec<String>,
@@ -454,6 +455,16 @@ pub fn command(words: &[String]) -> Result<Request> {
             return Ok(request(
                 format!("/api/operator/v2/operations/{s}"),
                 Kind::Raw { envelope: true },
+            ));
+        }
+        ["trust", "certificates"] | ["trust", "services"] => {
+            return Ok(request(
+                if w[1] == "certificates" {
+                    "/api/v1/trust/certificates".into()
+                } else {
+                    "/api/v1/trust/services".into()
+                },
+                Kind::Trust,
             ));
         }
         ["service", "operation", s] => {
@@ -1209,6 +1220,13 @@ pub fn admit(mut v: Value, kind: &Kind) -> Result<Value> {
             check(p[k].is_null() || p[k].is_string())?;
         }
         return Ok(p.clone());
+    }
+    if matches!(kind, Kind::Trust) {
+        if v.is_array() {
+            return Ok(v);
+        }
+        check(v.is_object() && v.get("error").is_none() && v["ok"] != false)?;
+        return Ok(v);
     }
     let envelope = !matches!(kind, Kind::Raw { envelope: false } | Kind::Inspect);
     if envelope {

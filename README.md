@@ -38,14 +38,19 @@ service-lassoctl operator queue --service <service-id> --json
 service-lassoctl operator audit --service <service-id> --action service.start --json
 service-lassoctl operator availability <service-id> --json
 service-lassoctl operator preview <service-id> <action-id> --json
-service-lassoctl operator execute <service-id> --plan-id <id> --idempotency-key <key> --confirmation-id <id> --confirmation-response "<phrase>" --expected-revision <revision> --confirm --json
-service-lassoctl operator run <service-id> service_start --confirm --wait --timeout 60 --json
+service-lassoctl operator execute <service-id> --plan-id <id> --idempotency-key <key> --confirmation-id <id> --confirmation-response "<phrase>" --expected-revision <revision> --confirm [--auto-approve] --json
+service-lassoctl operator run <service-id> service_start --confirm [--auto-approve] --wait --timeout 60 --json
 service-lassoctl operator operation <operation-id> --json
 service-lassoctl operator cancel <operation-id> --confirm --json
 service-lassoctl service template --json
 service-lassoctl service init <service-id> --directory ./lasso-example --dry-run --json
-service-lassoctl --connection remote service register --repo service-lasso/lasso-node --tag v1.0.0 --expected-commit <40-lowercase-hex> --expected-manifest-sha256 <64-lowercase-hex> --idempotency-key <opaque-key> --confirm --json
+service-lassoctl --connection remote service register --repo service-lasso/lasso-node --tag v1.0.0 --expected-commit <40-lowercase-hex> --expected-manifest-sha256 <64-lowercase-hex> --idempotency-key <opaque-key> --confirm [--auto-approve] --json
 service-lassoctl --connection remote service operation <sro_operation_id> --json
+service-lassoctl trust certificates --json
+service-lassoctl trust services --json
+service-lassoctl trust approve <service-id> --confirm [--auto-approve] --json
+service-lassoctl trust revoke <publisher-id> --confirm --json
+service-lassoctl trust insecure <service-id> --execution on --updates off --reason "<reason>" --confirm --json
 service-lassoctl completion powershell
 service-lassoctl completion bash
 service-lassoctl completion zsh
@@ -70,6 +75,23 @@ read the terminal result, with an optional `--timeout` of 1–600 seconds
 (60 by default). A failed, cancelled, unknown or timed-out operation exits
 nonzero. Read the original operation with `operator operation <operation-id>`. See
 [docs/durable-operator-workflows.md](docs/durable-operator-workflows.md).
+
+`operator execute`, `operator run` and `service register` also accept an
+explicit `--auto-approve` flag (default false). The CLI never approves a service
+silently. Without the flag, a Core `409 awaiting_approval` response exits with
+error code `awaiting_approval` and a hint to approve the service or re-run with
+`--auto-approve`. With the flag, execute/run first request Core trust
+auto-approval (`approvalMethod: "auto_approved"`) and stop without executing if
+Core rejects it (for example `certificate_expired` or `publisher_revoked`).
+Registration adds `autoApprove: true` to its request only when the flag is
+passed.
+
+The `trust` commands expose Core trust and certificate state. `trust
+certificates` lists certificate kind, status, expiry timestamp, days remaining
+and expiry status; `trust services` lists each service's approval status,
+certificate expiry status and insecure flags. `trust approve`, `trust revoke`
+and `trust insecure` are mutations and require `--confirm`; none prompts.
+`trust insecure` records the supplied execution/update flags and reason.
 
 `service remove <service-id>` is the Core #1543 retain-data removal flow. It
 reads the removal form and reports why Core did not grant a revision (for

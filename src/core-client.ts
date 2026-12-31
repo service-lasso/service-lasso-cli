@@ -6,6 +6,35 @@ import { admitProfileUrl, type ProfileAuthMode } from "./connection-profile.js";
 
 export type FetchLike = typeof fetch;
 
+const approvalHint = "Approve the service with `service-lassoctl trust approve <service-id> --confirm`, or re-run with --auto-approve.";
+const trustFailures: Record<string, { message: string; hint?: string }> = {
+  awaiting_approval: { message: "Core requires approval before this action can run.", hint: approvalHint },
+  certificate_expired: { message: "Core rejected the action because the service certificate has expired.", hint: "Renew or reissue the certificate before retrying." },
+  publisher_revoked: { message: "Core rejected the action because the publisher has been revoked.", hint: "Restore a trusted publisher before retrying." },
+  service_not_approved: { message: "Core rejected the action because the service is not approved.", hint: approvalHint },
+};
+
+function coreFailureCode(raw: string): string | undefined {
+  if (!raw || raw.length > 65536) return undefined;
+  try {
+    const value = JSON.parse(raw) as unknown;
+    if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+    const record = value as Record<string, unknown>;
+    const nested = record.error && typeof record.error === "object" && !Array.isArray(record.error)
+      ? (record.error as Record<string, unknown>).code : undefined;
+    const candidate = typeof record.code === "string" ? record.code
+      : typeof record.error === "string" ? record.error : nested;
+    return typeof candidate === "string" && /^[a-z][a-z0-9_]{0,63}$/.test(candidate) ? candidate : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function trustFailure(code: string): CliError | undefined {
+  const failure = trustFailures[code];
+  return failure ? new CliError(code, failure.message, failure.hint) : undefined;
+}
+
 export interface CoreClientOptions {
   baseUrl: string;
   token?: string;
@@ -173,6 +202,48 @@ export class CoreClient {
     }, true);
   }
 
+  public trustCertificates(): Promise<unknown> {
+    return this.request("/api/v1/trust/certificates");
+  }
+
+  public trustServices(): Promise<unknown> {
+    return this.request("/api/v1/trust/services");
+  }
+
+  public trustApprove(serviceId: string, autoApprove = false): Promise<unknown> {
+    return this.request(`/api/v1/trust/services/${this.serviceId(serviceId)}/approve`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ approvalMethod: autoApprove ? "auto_approved" : "operator" }),
+    });
+  }
+
+  public trustRevoke(publisherId: string): Promise<unknown> {
+    if (!publisherId || publisherId.length > 128 || /[\\/\x00-\x1f]/.test(publisherId) || publisherId === "." || publisherId === "..") {
+      throw new CliError("invalid_publisher_id", "Publisher id is required and cannot contain a slash.");
+    }
+    return this.request(`/api/v1/trust/publishers/${encodeURIComponent(publisherId)}/revoke`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    });
+  }
+
+  public trustInsecure(serviceId: string, input: { execution?: boolean; updates?: boolean; reason: string }): Promise<unknown> {
+    const reason = input.reason.trim();
+    if (!reason || reason.length > 512 || /[\x00-\x1f]/.test(reason)) {
+      throw new CliError("invalid_options", "Reason is required and must be bounded text.");
+    }
+    const body: Record<string, unknown> = { reason };
+    if (input.execution !== undefined) body.insecureExecution = input.execution;
+    if (input.updates !== undefined) body.insecureUpdates = input.updates;
+    return this.request(`/api/v1/trust/services/${this.serviceId(serviceId)}/insecure`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  }
+
   public async releasedServiceOperation(operationId: string): Promise<ReleasedServiceOperation> {
     if (!/^sro_[a-f0-9]{32}$/.test(operationId)) {
       throw new CliError("invalid_operation_id", "Operation id must be a service-registration operation id.");
@@ -222,6 +293,11 @@ export class CoreClient {
       // Fetch implementations can include request headers in their errors. Do
       // not expose their detail because it may contain the configured token.
       throw new CliError("core_unreachable", "Could not reach Service Lasso Core.", "Set SERVICE_LASSO_CORE_URL or run `service-lassoctl config set core-url <url>`.");
+    }
+    if (!response.ok) {
+      const failure = coreFailureCode(raw);
+      const classified = failure ? trustFailure(failure) : undefined;
+      if (classified) throw classified;
     }
     if (!response.ok && !(acceptConflict && response.status === 409)) {
       // Core response bodies can include operator-specific or sensitive detail.
@@ -378,6 +454,7 @@ export interface ReleasedServiceRegistration {
   expectedManifestSha256: string;
   idempotencyKey: string;
   confirm: true;
+  autoApprove?: true;
 }
 
 export interface ReleasedServiceOperation {

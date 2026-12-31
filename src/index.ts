@@ -39,6 +39,12 @@ function requireConfirmation(options: { confirm?: boolean }): void {
   if (!options.confirm) throw new CliError("confirmation_required", "This action changes a running Core instance. Re-run with --confirm after reviewing the target.");
 }
 
+function onOff(value: string | undefined, flag: string): boolean | undefined {
+  if (value === undefined) return undefined;
+  if (value !== "on" && value !== "off") throw new CliError("invalid_options", `${flag} must be on or off.`);
+  return value === "on";
+}
+
 async function printOperatorExecution(core: CoreClient, accepted: unknown, seconds: number | undefined, json: boolean): Promise<void> {
   if (seconds === undefined) {
     print(accepted, json);
@@ -216,15 +222,17 @@ export function createProgram(): Command {
     .requiredOption("--confirmation-response <phrase>", "server-issued confirmation phrase")
     .requiredOption("--expected-revision <revision>", "expected revision")
     .option("--confirm", "confirm this mutation")
+    .option("--auto-approve", "approve the service with Core trust auto-approval before executing")
     .option("--wait", "wait for terminal operation readback")
     .option("--timeout <seconds>", "maximum wait in seconds, requires --wait")
     .option("--json", "print JSON")
     .description("Execute an operator/v2 lifecycle action.")
-    .action(async (serviceId: string, options: { planId: string; idempotencyKey: string; confirmationId: string; confirmationResponse: string; expectedRevision: string; confirm?: boolean; wait?: boolean; timeout?: string; json?: boolean }) => {
+    .action(async (serviceId: string, options: { planId: string; idempotencyKey: string; confirmationId: string; confirmationResponse: string; expectedRevision: string; confirm?: boolean; autoApprove?: boolean; wait?: boolean; timeout?: string; json?: boolean }) => {
       requireConfirmation(options);
       const seconds = operatorWaitSeconds(options.wait, options.timeout);
       const { coreUrl, connection } = program.opts<{ coreUrl?: string; connection?: string }>();
       const core = await client(coreUrl, connection);
+      if (options.autoApprove) await core.trustApprove(serviceId, true);
       const accepted = await core.operatorV2Execute(serviceId, {
         planId: options.planId,
         idempotencyKey: options.idempotencyKey,
@@ -236,18 +244,19 @@ export function createProgram(): Command {
     });
   operator.command("run").argument("<service-id>").argument("<action-id>")
     .option("--confirm", "confirm this mutation")
+    .option("--auto-approve", "approve the service with Core trust auto-approval before executing")
     .option("--wait", "wait for terminal operation readback")
     .option("--timeout <seconds>", "maximum wait in seconds, requires --wait")
     .option("--json", "print JSON")
     .description("Preview and execute a confirmed operator/v2 action without prompting.")
-    .action(async (serviceId: string, actionId: string, options: { confirm?: boolean; wait?: boolean; timeout?: string; json?: boolean }) => {
+    .action(async (serviceId: string, actionId: string, options: { confirm?: boolean; autoApprove?: boolean; wait?: boolean; timeout?: string; json?: boolean }) => {
       requireConfirmation(options);
       const seconds = operatorWaitSeconds(options.wait, options.timeout);
       const { coreUrl, connection } = program.opts<{ coreUrl?: string; connection?: string }>();
       const core = await client(coreUrl, connection);
       const accepted = await runConfirmedOperatorAction(core, serviceId, actionId, (target, action) => {
         process.stderr.write(`Core confirmation authorized for ${action} on ${target}.\n`);
-      });
+      }, Boolean(options.autoApprove));
       await printOperatorExecution(core, accepted, seconds, Boolean(options.json));
     });
   operator.command("operation").argument("<operation-id>").option("--json", "print JSON").description("Read an operator/v2 durable operation.").action(async (operationId: string, options: { json?: boolean }) => {
@@ -318,12 +327,21 @@ export function createProgram(): Command {
     .requiredOption("--expected-manifest-sha256 <sha256>", "canonical manifest SHA-256")
     .requiredOption("--idempotency-key <key>", "caller-supplied retry key")
     .option("--confirm", "confirm this registration")
+    .option("--auto-approve", "include auto-approval in the registration request")
     .option("--json", "print JSON")
     .description("Register an allowlisted released service through Core.")
-    .action(async (options: { repo: string; tag: string; expectedCommit: string; expectedManifestSha256: string; idempotencyKey: string; confirm?: boolean; json?: boolean }) => {
+    .action(async (options: { repo: string; tag: string; expectedCommit: string; expectedManifestSha256: string; idempotencyKey: string; confirm?: boolean; autoApprove?: boolean; json?: boolean }) => {
       requireConfirmation(options);
       const { coreUrl, connection } = program.opts<{ coreUrl?: string; connection?: string }>();
-      print(await (await client(coreUrl, connection)).registerReleasedService({ ...options, confirm: true }), Boolean(options.json));
+      print(await (await client(coreUrl, connection)).registerReleasedService({
+        repo: options.repo,
+        tag: options.tag,
+        expectedCommit: options.expectedCommit,
+        expectedManifestSha256: options.expectedManifestSha256,
+        idempotencyKey: options.idempotencyKey,
+        confirm: true,
+        ...(options.autoApprove ? { autoApprove: true } : {}),
+      }), Boolean(options.json));
     });
   service.command("operation")
     .argument("<operation-id>", "service registration operation id")
@@ -332,6 +350,54 @@ export function createProgram(): Command {
     .action(async (operationId: string, options: { json?: boolean }) => {
       const { coreUrl, connection } = program.opts<{ coreUrl?: string; connection?: string }>();
       print(await (await client(coreUrl, connection)).releasedServiceOperation(operationId), Boolean(options.json));
+    });
+  const trust = program.command("trust").description("Inspect and manage Core service trust and certificates.");
+  trust.command("certificates")
+    .option("--json", "print JSON")
+    .description("List Core certificates and expiry status.")
+    .action(async (options: { json?: boolean }) => {
+      const { coreUrl, connection } = program.opts<{ coreUrl?: string; connection?: string }>();
+      print(await (await client(coreUrl, connection)).trustCertificates(), Boolean(options.json));
+    });
+  trust.command("services")
+    .option("--json", "print JSON")
+    .description("List per-service trust approval and certificate expiry status.")
+    .action(async (options: { json?: boolean }) => {
+      const { coreUrl, connection } = program.opts<{ coreUrl?: string; connection?: string }>();
+      print(await (await client(coreUrl, connection)).trustServices(), Boolean(options.json));
+    });
+  trust.command("approve").argument("<service-id>")
+    .option("--auto-approve", "record auto-approval as the approval method")
+    .option("--confirm", "confirm this mutation")
+    .option("--json", "print JSON")
+    .description("Approve a service in Core trust.")
+    .action(async (serviceId: string, options: { autoApprove?: boolean; confirm?: boolean; json?: boolean }) => {
+      requireConfirmation(options);
+      const { coreUrl, connection } = program.opts<{ coreUrl?: string; connection?: string }>();
+      print(await (await client(coreUrl, connection)).trustApprove(serviceId, Boolean(options.autoApprove)), Boolean(options.json));
+    });
+  trust.command("revoke").argument("<publisher-id>")
+    .option("--confirm", "confirm this mutation")
+    .option("--json", "print JSON")
+    .description("Revoke a publisher in Core trust.")
+    .action(async (publisherId: string, options: { confirm?: boolean; json?: boolean }) => {
+      requireConfirmation(options);
+      const { coreUrl, connection } = program.opts<{ coreUrl?: string; connection?: string }>();
+      print(await (await client(coreUrl, connection)).trustRevoke(publisherId), Boolean(options.json));
+    });
+  trust.command("insecure").argument("<service-id>")
+    .option("--execution <state>", "on or off")
+    .option("--updates <state>", "on or off")
+    .requiredOption("--reason <text>", "reason for the insecure trust override")
+    .option("--confirm", "confirm this mutation")
+    .option("--json", "print JSON")
+    .description("Set service insecure execution or update trust overrides.")
+    .action(async (serviceId: string, options: { execution?: string; updates?: string; reason: string; confirm?: boolean; json?: boolean }) => {
+      requireConfirmation(options);
+      const execution = onOff(options.execution, "--execution");
+      const updates = onOff(options.updates, "--updates");
+      const { coreUrl, connection } = program.opts<{ coreUrl?: string; connection?: string }>();
+      print(await (await client(coreUrl, connection)).trustInsecure(serviceId, { execution, updates, reason: options.reason }), Boolean(options.json));
     });
   return program;
 }
