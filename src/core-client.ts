@@ -235,8 +235,8 @@ export class CoreClient {
       throw new CliError("invalid_options", "Reason is required and must be bounded text.");
     }
     const body: Record<string, unknown> = { reason };
-    if (input.execution !== undefined) body.insecureExecution = input.execution;
-    if (input.updates !== undefined) body.insecureUpdates = input.updates;
+    if (input.execution !== undefined) body.allowInsecureExecution = input.execution;
+    if (input.updates !== undefined) body.allowInsecureUpdates = input.updates;
     return this.request(`/api/v1/trust/services/${this.serviceId(serviceId)}/insecure`, {
       method: "POST",
       headers: { "content-type": "application/json" },

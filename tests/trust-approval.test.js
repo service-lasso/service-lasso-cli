@@ -39,21 +39,24 @@ async function startFixture(options = {}) {
       response.end(JSON.stringify(data));
     };
     if (url.pathname === "/api/v1/trust/certificates" && request.method === "GET") {
-      return send({ certificates: [{ kind: "service", status: "valid", expiresAt: "2031-01-01T00:00:00.000Z", daysUntilExpiry: 365, expiryStatus: "ok" }] });
+      return send({ certificates: [{ id: "publisher-a", name: "Publisher", kind: "publisher", status: "active", fingerprint: "abc", expiresAt: "2031-01-01T00:00:00.000Z", daysUntilExpiry: 365, expiryStatus: "valid" }] });
     }
     if (url.pathname === "/api/v1/trust/services" && request.method === "GET") {
-      return send({ services: [{ serviceId: "demo", approvalStatus: "awaiting_approval", certExpiryStatus: "ok", insecureExecution: false, insecureUpdates: false }] });
+      return send({ services: [{ serviceId: "demo", approvalStatus: "awaiting_approval", certExpiryStatus: "valid", allowInsecureExecution: false, allowInsecureUpdates: false }] });
     }
     if (url.pathname.startsWith("/api/v1/trust/services/") && url.pathname.endsWith("/approve")) {
+      if (request.method !== "POST" || !body || Object.keys(body).some((key) => !["approvalMethod", "reason"].includes(key))) return send({ code: "invalid_request" }, 400);
       if (options.rejectApprove) return send({ code: options.rejectApprove }, 409);
       state.approved = true;
-      return send({ serviceId: "demo", approvalStatus: "approved", approvalMethod: body.approvalMethod });
+      return send({ service: { serviceId: "demo", approvalStatus: "approved", publisherId: "publisher-a", allowInsecureExecution: false, allowInsecureUpdates: false }, approvalMethod: body.approvalMethod, auditEvent: { action: "trust.publisher.approved" } });
     }
     if (url.pathname.startsWith("/api/v1/trust/publishers/") && url.pathname.endsWith("/revoke")) {
-      return send({ publisherId: "publisher-a", revoked: true });
+      if (request.method !== "POST" || !body || Object.keys(body).some((key) => key !== "reason")) return send({ code: "invalid_request" }, 400);
+      return send({ publisherId: "publisher-a", revoked: true, auditEvent: { action: "trust.publisher.revoked" } });
     }
     if (url.pathname.startsWith("/api/v1/trust/services/") && url.pathname.endsWith("/insecure")) {
-      return send({ serviceId: "demo", ...body });
+      if (request.method !== "POST" || !body || Object.keys(body).some((key) => !["allowInsecureExecution", "allowInsecureUpdates", "reason"].includes(key)) || !("allowInsecureExecution" in body || "allowInsecureUpdates" in body)) return send({ code: "invalid_request" }, 400);
+      return send({ service: { serviceId: "demo", approvalStatus: "approved", ...body }, auditEvent: { action: "trust.service.insecure_updated" } });
     }
     if (url.pathname === "/api/operator/v2/services/demo/lifecycle-availability") {
       const grant = { supported: true, available: true, reasonCode: null };
@@ -207,13 +210,13 @@ test("trust reads return certificate expiry and service approval rows", async ()
     const certificates = await runCli(["trust", "certificates", "--json"], fixture.baseUrl);
     assert.equal(certificates.code, 0, certificates.stderr);
     assert.equal(fixture.calls.at(-1).path, "/api/v1/trust/certificates");
-    assert.equal(JSON.parse(certificates.stdout).certificates[0].expiryStatus, "ok");
+    assert.equal(JSON.parse(certificates.stdout).certificates[0].expiryStatus, "valid");
     assert.equal(JSON.parse(certificates.stdout).certificates[0].daysUntilExpiry, 365);
     const services = await runCli(["trust", "services", "--json"], fixture.baseUrl);
     assert.equal(services.code, 0, services.stderr);
     assert.equal(fixture.calls.at(-1).path, "/api/v1/trust/services");
     assert.equal(JSON.parse(services.stdout).services[0].approvalStatus, "awaiting_approval");
-    assert.equal(JSON.parse(services.stdout).services[0].certExpiryStatus, "ok");
+    assert.equal(JSON.parse(services.stdout).services[0].certExpiryStatus, "valid");
   } finally {
     await fixture.stop();
   }
@@ -249,7 +252,11 @@ test("trust mutations require --confirm and send declared bodies", async () => {
     ], fixture.baseUrl);
     assert.equal(insecure.code, 0, insecure.stderr);
     assert.equal(fixture.calls.at(-1).path, "/api/v1/trust/services/demo/insecure");
-    assert.deepEqual(fixture.calls.at(-1).body, { reason: "local lab", insecureExecution: true, insecureUpdates: false });
+    assert.deepEqual(fixture.calls.at(-1).body, { reason: "local lab", allowInsecureExecution: true, allowInsecureUpdates: false });
+    assert.equal(JSON.parse(insecure.stdout).service.allowInsecureExecution, true);
+    const updatesOnly = await runCli(["trust", "insecure", "demo", "--updates", "on", "--reason", "test", "--confirm", "--json"], fixture.baseUrl);
+    assert.equal(updatesOnly.code, 0, updatesOnly.stderr);
+    assert.deepEqual(fixture.calls.at(-1).body, { reason: "test", allowInsecureUpdates: true });
   } finally {
     await fixture.stop();
   }

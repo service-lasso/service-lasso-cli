@@ -44,3 +44,5 @@ Active SPEC-CLI-RUST-MUTATIONS R112-1..8: server-authoritative confirmed actions
 SPEC-CLI-RUST-AUTHORING R113-1..5: canonical admitted local template materialization, confined collision/link refusal, blocked default identity and static shell completion parity. #112 reviewed candidate is an isolated development dependency; its protected landing precedes #113 qualification. No production admission or publication.
 ## Rust CLI #114 artifact qualification
 SPEC-CLI-RUST-PACKAGING R114-1..6: explicit native Rust archives, exact catalog identity, generated detached digest evidence and offline installer/launch/previous-artifact proofs. Existing Node defaults and production catalog trust remain.
+
+CLI #123 / SPEC-123 aligns both trust clients with Core v1 request and response contracts using hermetic verification.
