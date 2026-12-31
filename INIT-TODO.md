@@ -30,3 +30,6 @@ Active SPEC-CLI-RUST-MUTATIONS R112-1..8: server-authoritative confirmed actions
 SPEC-CLI-RUST-AUTHORING R113-1..5: canonical admitted local template materialization, confined collision/link refusal, blocked default identity and static shell completion parity. #112 reviewed candidate is an isolated development dependency; its protected landing precedes #113 qualification. No production admission or publication.
 ## Rust CLI #114 artifact qualification
 SPEC-CLI-RUST-PACKAGING R114-1..6: explicit native Rust archives, exact catalog identity, generated detached digest evidence and offline installer/launch/previous-artifact proofs. Existing Node defaults and production catalog trust remain.
+
+## CLI #121 awaiting approval auto-approve and trust commands
+Active SPEC-121 R121-1..5: explicit `--auto-approve` on execute/run/register, clean `awaiting_approval` surfacing, trust certificate/service reads and confirmed approve/revoke/insecure mutations in TypeScript and Rust with positive/negative contract tests. No silent approval, live-data or publication authority.

@@ -96,10 +96,12 @@ function granted(value: unknown): boolean {
 export async function runConfirmedOperatorAction(
   core: CoreClient, target: string, action: string,
   renderConfirmation: (service: string, action: string) => void,
+  autoApprove = false,
 ): Promise<unknown> {
   if (!serviceId(target) || !opaque(action)) {
     throw new CliError("invalid_operator_action", "Enter a valid service identifier and operator action.");
   }
+  if (autoApprove) await core.trustApprove(target, true);
   const availability = object(await core.operatorV2LifecycleAvailability(target));
   const revision = availability.definitionRevision;
   const capability = actionEntry(availability.capabilities, "id", action);
